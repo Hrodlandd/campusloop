@@ -1,0 +1,79 @@
+# CampusLoop backend
+
+CampusLoop is a Spring Boot REST API for student listings, JWT authentication, and item requests. The API uses PostgreSQL in development and stores passwords as BCrypt hashes. Listing images are represented by optional HTTP(S) URLs.
+
+## Run locally
+
+Use Java 21 and PostgreSQL. Create a database named `campusloop`, then set any needed environment variables:
+
+```powershell
+$env:SPRING_DATASOURCE_URL = "jdbc:postgresql://localhost:5432/campusloop"
+$env:SPRING_DATASOURCE_USERNAME = "postgres"
+$env:SPRING_DATASOURCE_PASSWORD = "your-local-password"
+.\mvnw.cmd spring-boot:run
+```
+
+Without `JWT_SECRET`, local runs generate a temporary signing key, so tokens stop working after the application restarts. For persistent local tokens, set `$env:JWT_SECRET = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))` before starting. The `prod` profile requires `JWT_SECRET`, a private Base64-encoded key containing at least 32 bytes. PostgreSQL credentials have local-development defaults and should be overridden outside development. Database schema updates are managed by Hibernate for this project prototype.
+
+## API
+
+Public routes:
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/auth/register` | Register and receive an access token |
+| POST | `/api/auth/login` | Sign in and receive an access token |
+| GET | `/api/listings` | Search and filter available listings |
+| GET | `/api/listings/{id}` | View listing details |
+
+Send the returned token on protected routes as `Authorization: Bearer <accessToken>`. Public registrations receive the `USER` role. Staff roles are `MODERATOR` and `ADMIN`; their authorities are included in issued access tokens.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET, PATCH | `/api/users/me` | Read or update the signed-in profile |
+| GET, POST | `/api/listings` | Browse listings or create a listing |
+| GET, PUT, DELETE | `/api/listings/{id}` | View, edit, or delete a listing |
+| GET | `/api/listings/mine` | List the signed-in user's listings |
+| POST | `/api/listings/{id}/requests` | Request an available listing |
+| GET | `/api/users/me/requests/sent` | View sent requests |
+| GET | `/api/users/me/requests/received` | View incoming requests |
+| POST | `/api/requests/{id}/accept` | Accept a pending request |
+| POST | `/api/requests/{id}/decline` | Decline a pending request |
+| POST | `/api/listings/{id}/complete` | Mark a reserved listing completed |
+| GET | `/api/requests/{id}/chat` | Read chat after the request is accepted |
+| POST | `/api/requests/{id}/messages` | Send a message in an accepted request chat |
+| GET | `/api/admin/listings` | (Admin/moderator) Browse listings for moderation |
+| DELETE | `/api/admin/listings/{id}` | (Admin/moderator) Remove a listing and its requests |
+
+Listing search accepts `keyword`, `category`, `condition`, `transactionType`, `status`, `page`, `size`, and `sort` query parameters. Enum values are the uppercase names defined in the API responses. Sale listings require a positive price; free and exchange listings do not accept a price.
+
+The API is stateless and expects bearer tokens in the Authorization header. Browser clients should not store tokens in JavaScript-accessible storage; decide on secure cookie transport together with the frontend and enable CSRF protection if authentication is moved to cookies.
+
+Chats are tied to an accepted exchange request. Only its requester and listing owner can read or send messages; messages are limited to 2,000 characters.
+
+### Bootstrap staff accounts
+
+The application can create an initial admin and/or moderator at startup. In IntelliJ, add the relevant values to the Run Configuration's environment variables (use private passwords of 12–72 characters):
+
+```text
+ADMIN_EMAIL=admin@example.com
+ADMIN_PASSWORD=<private password>
+ADMIN_FULL_NAME=CampusLoop Admin
+MODERATOR_EMAIL=moderator@example.com
+MODERATOR_PASSWORD=<private password>
+MODERATOR_FULL_NAME=CampusLoop Moderator
+```
+
+Set either the admin or moderator pair, or both. The matching account is created only if that email does not exist; an existing account with the same role is left unchanged, while an email already assigned to a different role stops startup rather than silently elevating privileges. Never put real passwords in source control. The `ADMIN` and `MODERATOR` roles can review and remove listings through the moderation API.
+
+## Run the React frontend
+
+In another terminal, with the backend running:
+
+```powershell
+Set-Location .\frontend
+npm.cmd install
+npm.cmd run dev
+```
+
+Open the Vite URL shown in the terminal. The development server proxies `/api` requests to `http://localhost:8080`. For a separately hosted frontend, set `VITE_API_URL` to the backend origin before building. The current frontend keeps the access token in memory only, so signing in again is required after a full page refresh.

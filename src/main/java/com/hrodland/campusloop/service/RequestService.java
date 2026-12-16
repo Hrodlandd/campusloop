@@ -1,0 +1,124 @@
+package com.hrodland.campusloop.service;
+
+import com.hrodland.campusloop.dto.ExchangeRequestResponse;
+import com.hrodland.campusloop.dto.RequestCreateRequest;
+import com.hrodland.campusloop.exception.BusinessException;
+import com.hrodland.campusloop.exception.ResourceNotFoundException;
+import com.hrodland.campusloop.model.AppUser;
+import com.hrodland.campusloop.model.ExchangeRequest;
+import com.hrodland.campusloop.model.ExchangeRequestStatus;
+import com.hrodland.campusloop.model.Listing;
+import com.hrodland.campusloop.model.ListingStatus;
+import com.hrodland.campusloop.repository.ExchangeRequestRepository;
+import com.hrodland.campusloop.repository.ListingRepository;
+import com.hrodland.campusloop.repository.UserRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+@Service
+public class RequestService {
+    private final ExchangeRequestRepository requests;
+    private final ListingRepository listings;
+    private final UserRepository users;
+
+    public RequestService(ExchangeRequestRepository requests, ListingRepository listings, UserRepository users) {
+        this.requests = requests;
+        this.listings = listings;
+        this.users = users;
+    }
+
+    @Transactional
+    public ExchangeRequestResponse create(String email, Long listingId, RequestCreateRequest request) {
+        AppUser requester = findUser(email);
+        Listing listing = listings.findByIdForUpdate(listingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
+        if (listing.getOwner().getId().equals(requester.getId())) {
+            throw new BusinessException(HttpStatus.CONFLICT, "You cannot request your own listing");
+        }
+        if (listing.getStatus() != ListingStatus.AVAILABLE) {
+            throw new BusinessException(HttpStatus.CONFLICT, "This listing is not available");
+        }
+        if (requests.existsByListingIdAndRequesterIdAndStatus(
+                listingId, requester.getId(), ExchangeRequestStatus.PENDING)) {
+            throw new BusinessException(HttpStatus.CONFLICT, "You already have a pending request for this listing");
+        }
+        String message = request.message() == null || request.message().isBlank() ? null : request.message().trim();
+        return toResponse(requests.save(new ExchangeRequest(listing, requester, message)));
+    }
+
+    @Transactional
+    public ExchangeRequestResponse accept(String email, Long requestId) {
+        AppUser owner = findUser(email);
+        ExchangeRequest request = findOwnedRequest(requestId, owner.getId());
+        Listing listing = listings.findByIdForUpdate(request.getListing().getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
+        if (request.getStatus() != ExchangeRequestStatus.PENDING
+                || listing.getStatus() != ListingStatus.AVAILABLE) {
+            throw new BusinessException(HttpStatus.CONFLICT, "This request can no longer be accepted");
+        }
+        request.setStatus(ExchangeRequestStatus.ACCEPTED);
+        listing.setStatus(ListingStatus.RESERVED);
+        requests.findByListingIdAndStatus(listing.getId(), ExchangeRequestStatus.PENDING).stream()
+                .filter(other -> !other.getId().equals(request.getId()))
+                .forEach(other -> other.setStatus(ExchangeRequestStatus.DECLINED));
+        return toResponse(request);
+    }
+
+    @Transactional
+    public ExchangeRequestResponse decline(String email, Long requestId) {
+        AppUser owner = findUser(email);
+        ExchangeRequest request = findOwnedRequest(requestId, owner.getId());
+        if (request.getStatus() != ExchangeRequestStatus.PENDING) {
+            throw new BusinessException(HttpStatus.CONFLICT, "Only pending requests can be declined");
+        }
+        request.setStatus(ExchangeRequestStatus.DECLINED);
+        return toResponse(request);
+    }
+
+    @Transactional
+    public void completeListing(String email, Long listingId) {
+        AppUser owner = findUser(email);
+        Listing listing = listings.findByIdForUpdate(listingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
+        if (!listing.getOwner().getId().equals(owner.getId())) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "You do not own this listing");
+        }
+        if (listing.getStatus() != ListingStatus.RESERVED) {
+            throw new BusinessException(HttpStatus.CONFLICT, "Only reserved listings can be completed");
+        }
+        listing.setStatus(ListingStatus.COMPLETED);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ExchangeRequestResponse> getSent(String email) {
+        AppUser requester = findUser(email);
+        return requests.findByRequesterIdOrderByCreatedAtDesc(requester.getId()).stream()
+                .map(this::toResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ExchangeRequestResponse> getReceived(String email) {
+        AppUser owner = findUser(email);
+        return requests.findByListingOwnerIdOrderByCreatedAtDesc(owner.getId()).stream()
+                .map(this::toResponse).toList();
+    }
+
+    private ExchangeRequest findOwnedRequest(Long requestId, Long ownerId) {
+        return requests.findByIdAndListingOwnerId(requestId, ownerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Request not found"));
+    }
+
+    private AppUser findUser(String email) {
+        return users.findByEmail(email).orElseThrow(() -> new ResourceNotFoundException("User not found"));
+    }
+
+    private ExchangeRequestResponse toResponse(ExchangeRequest request) {
+        return new ExchangeRequestResponse(request.getId(), request.getListing().getId(),
+                request.getListing().getTitle(), request.getRequester().getId(),
+                request.getRequester().getFullName(), request.getMessage(), request.getStatus(),
+                request.getCreatedAt(), request.getUpdatedAt());
+    }
+}
