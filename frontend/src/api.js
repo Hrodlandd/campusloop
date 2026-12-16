@@ -1,5 +1,10 @@
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
 
+export function resolveMediaUrl(url) {
+  if (!url || !url.startsWith("/uploads/")) return url;
+  return API_BASE ? new URL(url, API_BASE).toString() : url;
+}
+
 export async function apiRequest(path, { token, ...options } = {}) {
   const headers = new Headers(options.headers);
   if (options.body && !(options.body instanceof FormData)) {

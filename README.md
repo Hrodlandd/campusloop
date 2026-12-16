@@ -1,6 +1,6 @@
 # CampusLoop backend
 
-CampusLoop is a Spring Boot REST API for student listings, JWT authentication, and item requests. The API uses PostgreSQL in development and stores passwords as BCrypt hashes. Listing images are represented by optional HTTP(S) URLs.
+CampusLoop is a Spring Boot REST API for student listings, JWT authentication, and item requests. The API uses PostgreSQL in development and stores passwords as BCrypt hashes. Listing photos can be uploaded as PNG or JPEG files and are stored on the server.
 
 ## Run locally
 
@@ -45,7 +45,7 @@ Send the returned token on protected routes as `Authorization: Bearer <accessTok
 | GET | `/api/admin/listings` | (Admin/moderator) Browse listings for moderation |
 | DELETE | `/api/admin/listings/{id}` | (Admin/moderator) Remove a listing and its requests |
 
-Listing search accepts `keyword`, `category`, `condition`, `transactionType`, `status`, `page`, `size`, and `sort` query parameters. Enum values are the uppercase names defined in the API responses. Sale listings require a positive price; free and exchange listings do not accept a price.
+Listing search accepts `keyword`, `category`, `condition`, `transactionType`, `status`, `page`, `size`, and `sort` query parameters. Enum values are the uppercase names defined in the API responses. Sale listings require a positive price; free and exchange listings do not accept a price. Create and update listing forms accept an optional PNG or JPEG photo up to 5 MB; uploaded images are served from `/uploads/` and saved in the `uploads` directory by default. Set `UPLOAD_DIR` to a persistent directory when deploying the backend. Existing external image URLs continue to work.
 
 The API is stateless and expects bearer tokens in the Authorization header. Browser clients should not store tokens in JavaScript-accessible storage; decide on secure cookie transport together with the frontend and enable CSRF protection if authentication is moved to cookies.
 

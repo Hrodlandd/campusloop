@@ -19,7 +19,9 @@ public record ListingUpsertRequest(
         @NotNull ItemCondition condition,
         @NotNull TransactionType transactionType,
         @DecimalMin(value = "0.00") @Digits(integer = 8, fraction = 2) BigDecimal price,
-        @Size(max = 2048) @Pattern(regexp = "^(https?://.*)?$", message = "must be an HTTP(S) URL")
+        @Size(max = 2048) @Pattern(
+                regexp = "^(https?://[^\\s]+|/uploads/[0-9a-fA-F-]{36}\\.(png|jpg))?$",
+                message = "must be an HTTP(S) URL or a stored listing image path")
         String imageUrl
 ) {
 }

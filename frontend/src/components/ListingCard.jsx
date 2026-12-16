@@ -1,5 +1,6 @@
 import { ArrowUpRight, Heart } from "lucide-react";
 import { Link } from "react-router-dom";
+import { resolveMediaUrl } from "../api";
 
 const categoryLabels = {
   BOOKS: "Books & study",
@@ -22,7 +23,7 @@ export default function ListingCard({ listing, index = 0 }) {
     <article className="listing-card">
       <Link to={`/listings/${listing.id}`} className={`listing-image ${imageTone}`} aria-label={`View ${listing.title}`}>
         {listing.imageUrl
-          ? <img src={listing.imageUrl} alt={listing.title} loading="lazy" />
+          ? <img src={resolveMediaUrl(listing.imageUrl)} alt={listing.title} loading="lazy" />
           : <span className="image-placeholder" aria-hidden="true">{listing.category === "BOOKS" ? "📚" : listing.category === "ELECTRONICS" ? "🎧" : listing.category === "DORMITORY" ? "🪴" : "✦"}</span>}
         <TransactionBadge type={listing.transactionType} />
         <span className="card-image-arrow"><ArrowUpRight size={17} /></span>

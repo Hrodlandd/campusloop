@@ -32,6 +32,7 @@ build/
 ### React frontend ###
 frontend/node_modules/
 frontend/dist/
+uploads/
 
 # Local environment variables and secrets
 .env

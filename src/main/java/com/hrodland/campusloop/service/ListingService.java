@@ -20,6 +20,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
 
@@ -29,13 +30,15 @@ public class ListingService {
     private final UserRepository users;
     private final ExchangeRequestRepository requests;
     private final ChatMessageRepository messages;
+    private final ListingImageStorage imageStorage;
 
     public ListingService(ListingRepository listings, UserRepository users, ExchangeRequestRepository requests,
-                          ChatMessageRepository messages) {
+                          ChatMessageRepository messages, ListingImageStorage imageStorage) {
         this.listings = listings;
         this.users = users;
         this.requests = requests;
         this.messages = messages;
+        this.imageStorage = imageStorage;
     }
 
     @Transactional(readOnly = true)
@@ -56,16 +59,33 @@ public class ListingService {
 
     @Transactional
     public ListingResponse create(String email, ListingUpsertRequest request) {
+        return create(email, request, null);
+    }
+
+    @Transactional
+    public ListingResponse create(String email, ListingUpsertRequest request, MultipartFile image) {
         AppUser owner = findUser(email);
         validatePrice(request);
+        boolean uploadedImage = image != null && !image.isEmpty();
+        String imageUrl = !uploadedImage
+                ? normalizeImageUrl(request.imageUrl())
+                : imageStorage.store(image);
+        if (uploadedImage) {
+            imageStorage.cleanupUploadOnRollback(imageUrl);
+        }
         Listing listing = new Listing(request.title().trim(), request.description().trim(), request.category(),
-                request.condition(), request.transactionType(), request.price(), normalizeImageUrl(request.imageUrl()),
+                request.condition(), request.transactionType(), request.price(), imageUrl,
                 owner);
         return toResponse(listings.save(listing));
     }
 
     @Transactional
     public ListingResponse update(String email, Long id, ListingUpsertRequest request) {
+        return update(email, id, request, null);
+    }
+
+    @Transactional
+    public ListingResponse update(String email, Long id, ListingUpsertRequest request, MultipartFile image) {
         AppUser owner = findUser(email);
         Listing listing = findListing(id);
         requireOwner(listing, owner);
@@ -73,9 +93,20 @@ public class ListingService {
             throw new BusinessException(HttpStatus.CONFLICT, "Only available listings can be edited");
         }
         validatePrice(request);
+        String previousImageUrl = listing.getImageUrl();
+        boolean uploadedImage = image != null && !image.isEmpty();
+        String imageUrl = !uploadedImage
+                ? normalizeImageUrl(request.imageUrl())
+                : imageStorage.store(image);
+        if (uploadedImage) {
+            imageStorage.cleanupUploadOnRollback(imageUrl);
+        }
+        if (!java.util.Objects.equals(previousImageUrl, imageUrl)) {
+            imageStorage.cleanupAfterCompletion(previousImageUrl);
+        }
         listing.updateDetails(request.title().trim(), request.description().trim(), request.category(),
                 request.condition(), request.transactionType(), request.price(),
-                normalizeImageUrl(request.imageUrl()));
+                imageUrl);
         return toResponse(listing);
     }
 
@@ -133,9 +164,11 @@ public class ListingService {
     }
 
     private void removeListing(Listing listing) {
+        String imageUrl = listing.getImageUrl();
         messages.deleteByRequestListingId(listing.getId());
         requests.deleteByListingId(listing.getId());
         listings.delete(listing);
+        imageStorage.cleanupAfterCompletion(imageUrl);
     }
 
     private ListingResponse toResponse(Listing listing) {

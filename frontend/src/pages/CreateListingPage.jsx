@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ImagePlus, Sparkles } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { apiRequest } from "../api";
+import { apiRequest, resolveMediaUrl } from "../api";
 import { useAuth } from "../auth/AuthContext";
 import { ErrorMessage } from "../components/Feedback";
 
@@ -12,6 +12,9 @@ export default function CreateListingPage({ edit = false }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(edit);
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState("");
+  const imageInput = useRef(null);
   const { token } = useAuth();
   const navigate = useNavigate();
   const { id } = useParams();
@@ -38,8 +41,36 @@ export default function CreateListingPage({ edit = false }) {
     return () => { active = false; };
   }, [edit, id]);
 
+  useEffect(() => {
+    if (!imageFile) {
+      setImagePreview("");
+      return;
+    }
+    const preview = URL.createObjectURL(imageFile);
+    setImagePreview(preview);
+    return () => URL.revokeObjectURL(preview);
+  }, [imageFile]);
+
   function change(event) {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
+  }
+
+  function chooseImage(event) {
+    const file = event.target.files?.[0] ?? null;
+    if (!file) return;
+    if (!["image/jpeg", "image/png"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setError("Choose a PNG or JPEG image that is 5 MB or smaller.");
+      event.target.value = "";
+      return;
+    }
+    setError("");
+    setImageFile(file);
+  }
+
+  function removeImage() {
+    setImageFile(null);
+    setForm((current) => ({ ...current, imageUrl: "" }));
+    if (imageInput.current) imageInput.current.value = "";
   }
 
   async function submit(event) {
@@ -47,14 +78,18 @@ export default function CreateListingPage({ edit = false }) {
     setBusy(true);
     setError("");
     try {
+      const payload = {
+        ...form,
+        price: form.transactionType === "SALE" ? Number(form.price) : null,
+        imageUrl: form.imageUrl.trim() || null,
+      };
+      const body = new FormData();
+      body.append("listing", new Blob([JSON.stringify(payload)], { type: "application/json" }));
+      if (imageFile) body.append("image", imageFile);
       const listing = await apiRequest(edit ? `/api/listings/${id}` : "/api/listings", {
         method: edit ? "PUT" : "POST",
         token,
-        body: JSON.stringify({
-          ...form,
-          price: form.transactionType === "SALE" ? Number(form.price) : null,
-          imageUrl: form.imageUrl.trim() || null,
-        }),
+        body,
       });
       navigate(`/listings/${listing.id}`);
     } catch (cause) {
@@ -84,7 +119,14 @@ export default function CreateListingPage({ edit = false }) {
           {[["FREE", "Give it away", "Free to someone who needs it"], ["EXCHANGE", "Exchange", "Trade for something useful"], ["SALE", "Sell it", "Set a fair price"]].map(([value, title, caption]) => <label key={value} className={`transaction-option ${form.transactionType === value ? "transaction-option-active" : ""}`}><input type="radio" name="transactionType" value={value} checked={form.transactionType === value} onChange={change} /><span className="option-radio" /><span><strong>{title}</strong><small>{caption}</small></span></label>)}
         </div></div>
         {form.transactionType === "SALE" && <div className="form-field"><label htmlFor="price">Price in tenge (₸) <span>*</span></label><input id="price" name="price" type="number" min="1" step="0.01" value={form.price} onChange={change} required placeholder="e.g. 4,000" /></div>}
-        <div className="form-field"><label htmlFor="imageUrl">A photo link <span className="optional-label">OPTIONAL</span></label><div className="input-wrap image-url-field"><ImagePlus size={18} /><input id="imageUrl" name="imageUrl" type="url" maxLength={2048} value={form.imageUrl} onChange={change} placeholder="https://..." /></div><span className="field-help">Add a link to a photo so people can see what you’re sharing.</span></div>
+        <div className="form-field">
+          <label htmlFor="listing-image">Add a photo <span className="optional-label">OPTIONAL</span></label>
+          <div className="image-upload">
+            <div className="input-wrap image-url-field"><ImagePlus size={18} /><input ref={imageInput} id="listing-image" type="file" accept="image/png,image/jpeg" onChange={chooseImage} /></div>
+            <span className="field-help">Choose a PNG or JPEG image, up to 5 MB.</span>
+            {(imagePreview || form.imageUrl) && <div className="image-upload-preview"><img src={imagePreview || resolveMediaUrl(form.imageUrl)} alt="Listing preview" /><button className="mini-action delete-action" type="button" onClick={removeImage}>Remove photo</button></div>}
+          </div>
+        </div>
         <div className="create-form-footer"><p>✳ Keep it honest and kind.</p><button className="button button-primary" type="submit" disabled={busy}>{busy ? (edit ? "Saving..." : "Sharing...") : (edit ? "Save changes" : "Share this item")} {!busy && <ArrowRight size={17} />}</button></div>
       </form>
     </div>

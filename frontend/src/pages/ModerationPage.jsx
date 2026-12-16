@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, ArrowLeft as Previous, ArrowRight, ShieldCheck, Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
-import { apiRequest, queryString } from "../api";
+import { apiRequest, queryString, resolveMediaUrl } from "../api";
 import { useAuth } from "../auth/AuthContext";
 import { ErrorMessage, Loading, SuccessMessage } from "../components/Feedback";
 import { TransactionBadge } from "../components/ListingCard";
@@ -56,7 +56,7 @@ export default function ModerationPage() {
           <div className="moderation-list">{result.content.map((listing) => (
             <article className="moderation-row" key={listing.id}>
               <Link to={`/listings/${listing.id}`} className="moderation-thumb">
-                {listing.imageUrl ? <img src={listing.imageUrl} alt="" /> : <span aria-hidden="true">{listing.category === "BOOKS" ? "📚" : "✳"}</span>}
+                {listing.imageUrl ? <img src={resolveMediaUrl(listing.imageUrl)} alt="" /> : <span aria-hidden="true">{listing.category === "BOOKS" ? "📚" : "✳"}</span>}
               </Link>
               <div className="moderation-copy"><Link to={`/listings/${listing.id}`}><strong>{listing.title}</strong></Link><span>{listing.ownerName} · {listing.category.replaceAll("_", " ").toLowerCase()}</span></div>
               <TransactionBadge type={listing.transactionType} />

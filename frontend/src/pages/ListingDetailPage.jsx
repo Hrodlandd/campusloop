@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Check, Clock3, MapPin, MessageCircle, PackageCheck, ShieldCheck, Sparkles, UserRound } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { apiRequest } from "../api";
+import { apiRequest, resolveMediaUrl } from "../api";
 import { useAuth } from "../auth/AuthContext";
 import { TransactionBadge } from "../components/ListingCard";
 import { ErrorMessage, Loading, SuccessMessage } from "../components/Feedback";
@@ -59,7 +59,7 @@ export default function ListingDetailPage() {
       <ErrorMessage>{error}</ErrorMessage>
       <div className="detail-grid">
         <div className={`detail-photo ${listing.imageUrl ? "" : "detail-photo-empty"}`}>
-          {listing.imageUrl ? <img src={listing.imageUrl} alt={listing.title} /> : <span className="detail-placeholder">{listing.category === "BOOKS" ? "📚" : listing.category === "ELECTRONICS" ? "🎧" : "✳"}</span>}
+          {listing.imageUrl ? <img src={resolveMediaUrl(listing.imageUrl)} alt={listing.title} /> : <span className="detail-placeholder">{listing.category === "BOOKS" ? "📚" : listing.category === "ELECTRONICS" ? "🎧" : "✳"}</span>}
           <div className="photo-caption"><span><Sparkles size={14} /> A good find, passed along</span><span>CampusLoop · MUIT</span></div>
         </div>
         <section className="detail-info">
