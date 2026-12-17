@@ -91,6 +91,8 @@ The production schema is managed by Flyway. Existing non-empty databases are bas
 
 Local runs store listing images under `%USERPROFILE%\.campusloop\uploads` and profile images under `%USERPROFILE%\.campusloop\profile-uploads`, regardless of the working directory. The default CORS allowlist includes the standard Vite origins `http://localhost:5173` and `http://127.0.0.1:5173`. With the `prod` profile, `UPLOAD_DIR` and `PROFILE_IMAGE_DIR` are required and must be absolute paths. For a separately hosted frontend, set `CORS_ALLOWED_ORIGINS` to a comma-separated list of exact frontend origins (for example `https://campus.example.edu`); wildcard origins are not accepted.
 
+Registration is rate-limited per client IP. Local runs allow 20 registrations per hour by default; the `prod` profile allows 3 per hour by default. Override either value with `AUTH_REGISTRATION_LIMIT_PER_HOUR` when configuring the deployment.
+
 If upgrading from an older checkout, copy existing files from each of these possible locations into the corresponding new directory, preserving filenames: repository-root `uploads` and `profile-uploads`, and `backend\uploads` and `backend\profile-uploads`. Do this before starting the new version so existing `/uploads/<filename>` references and profile image records continue to resolve. Example PowerShell commands (skip any source folder that does not exist):
 
 ```powershell

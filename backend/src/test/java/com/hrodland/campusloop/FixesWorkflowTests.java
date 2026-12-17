@@ -6,7 +6,9 @@ import com.hrodland.campusloop.dto.ListingUpsertRequest;
 import com.hrodland.campusloop.dto.RequestCreateRequest;
 import com.hrodland.campusloop.exception.BusinessException;
 import com.hrodland.campusloop.model.ExchangeRequestStatus;
+import com.hrodland.campusloop.repository.ListingRepository;
 import com.hrodland.campusloop.repository.ExchangeRequestRepository;
+import com.hrodland.campusloop.repository.UserRepository;
 import com.hrodland.campusloop.model.ItemCondition;
 import com.hrodland.campusloop.model.ListingCategory;
 import com.hrodland.campusloop.model.ListingStatus;
@@ -56,6 +58,12 @@ class FixesWorkflowTests {
 
     @Autowired
     ExchangeRequestRepository requestRepository;
+
+    @Autowired
+    ListingRepository listingRepository;
+
+    @Autowired
+    UserRepository userRepository;
 
     @Autowired
     ChatService chatService;
@@ -200,6 +208,46 @@ class FixesWorkflowTests {
     }
 
     @Test
+    void unbannedParticipantCanReleaseBannedParticipantsRequestAndDeclineTheirPendingRequest() {
+        String suffix = Long.toString(System.nanoTime());
+        AuthResponse acceptedOwner = auth.register(new com.hrodland.campusloop.dto.RegisterRequest(
+                "Banned Accepted Owner", "banned-accepted-owner-" + suffix + "@iitu.edu.kz", "owner-pass-123"));
+        AuthResponse acceptedRequester = auth.register(new com.hrodland.campusloop.dto.RegisterRequest(
+                "Active Accepted Requester", "active-accepted-requester-" + suffix + "@iitu.edu.kz", "requester-pass-123"));
+        ListingResponse acceptedListing = listingService.create(acceptedOwner.user().email(),
+                listing("Banned accepted listing", null));
+        var accepted = requestService.create(acceptedRequester.user().email(), acceptedListing.id(),
+                new RequestCreateRequest(null));
+        requestService.accept(acceptedOwner.user().email(), accepted.id());
+        setBanned(acceptedOwner.user().id());
+
+        assertThatThrownBy(() -> requestService.confirmClosure(acceptedRequester.user().email(), accepted.id()))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> chatService.getConversation(acceptedRequester.user().email(), accepted.id()))
+                .isInstanceOf(BusinessException.class);
+        assertThat(requestService.cancel(acceptedRequester.user().email(), accepted.id()).status())
+                .isEqualTo(ExchangeRequestStatus.CANCELLED);
+        assertThat(listingRepository.findById(acceptedListing.id()))
+                .get()
+                .satisfies(item -> assertThat(item.getStatus()).isEqualTo(ListingStatus.AVAILABLE));
+
+        AuthResponse pendingOwner = auth.register(new com.hrodland.campusloop.dto.RegisterRequest(
+                "Active Pending Owner", "active-pending-owner-" + suffix + "@iitu.edu.kz", "owner-pass-123"));
+        AuthResponse pendingRequester = auth.register(new com.hrodland.campusloop.dto.RegisterRequest(
+                "Banned Pending Requester", "banned-pending-requester-" + suffix + "@iitu.edu.kz", "requester-pass-123"));
+        ListingResponse pendingListing = listingService.create(pendingOwner.user().email(),
+                listing("Banned pending requester", null));
+        var pending = requestService.create(pendingRequester.user().email(), pendingListing.id(),
+                new RequestCreateRequest(null));
+        setBanned(pendingRequester.user().id());
+
+        assertThatThrownBy(() -> requestService.accept(pendingOwner.user().email(), pending.id()))
+                .isInstanceOf(BusinessException.class);
+        assertThat(requestService.decline(pendingOwner.user().email(), pending.id()).status())
+                .isEqualTo(ExchangeRequestStatus.DECLINED);
+    }
+
+    @Test
     void ownerDeletionDeclinesPendingAndModerationCancelsAcceptedRequests() {
         String suffix = Long.toString(System.nanoTime());
         AuthResponse owner = auth.register(new com.hrodland.campusloop.dto.RegisterRequest(
@@ -287,5 +335,11 @@ class FixesWorkflowTests {
     private ListingUpsertRequest listing(String title, String imageUrl) {
         return new ListingUpsertRequest(title, "Description",
                 ListingCategory.BOOKS, ItemCondition.GOOD, TransactionType.FREE, null, imageUrl);
+    }
+
+    private void setBanned(Long userId) {
+        var user = userRepository.findById(userId).orElseThrow();
+        user.setBanned(true);
+        userRepository.saveAndFlush(user);
     }
 }

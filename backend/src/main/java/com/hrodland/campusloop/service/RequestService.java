@@ -93,7 +93,7 @@ public class RequestService {
         if (!listing.getOwner().getId().equals(owner.getId())) {
             throw new ResourceNotFoundException("Request not found");
         }
-        if (owner.isBanned() || request.getRequester().isBanned()) {
+        if (owner.isBanned()) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "Banned participants cannot process requests");
         }
         if (request.getStatus() != ExchangeRequestStatus.PENDING || listing.getDeletedAt() != null) {
@@ -136,18 +136,24 @@ public class RequestService {
         requireNotAdmin(user, "Admins cannot cancel exchange requests");
         Listing listing = lockRequestListing(requestId);
         ExchangeRequest request = lockRequest(requestId);
-        ensureActiveParticipants(listing, request);
+        if (listing.getDeletedAt() != null) {
+            throw new ResourceNotFoundException("Listing not found");
+        }
         boolean isOwner = listing.getOwner().getId().equals(user.getId());
         boolean isRequester = request.getRequester().getId().equals(user.getId());
         if (!isOwner && !isRequester) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "You are not a participant in this request");
         }
         if (request.getStatus() == ExchangeRequestStatus.PENDING && isRequester) {
+            ensureActiveParticipants(listing, request);
             request.setStatus(ExchangeRequestStatus.CANCELLED);
             return toResponse(request);
         }
         if (request.getStatus() != ExchangeRequestStatus.ACCEPTED) {
             throw new BusinessException(HttpStatus.CONFLICT, "This request can no longer be cancelled");
+        }
+        if (user.isBanned()) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "Banned participants cannot cancel requests");
         }
         request.setStatus(ExchangeRequestStatus.CANCELLED);
         request.resetClosureConfirmations();
