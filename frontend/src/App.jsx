@@ -13,6 +13,7 @@ import ProfilePage from "./pages/ProfilePage";
 import AdminLayout from "./components/AdminLayout";
 import AdminDashboardPage from "./pages/AdminDashboardPage";
 import AdminListingDetailPage from "./pages/AdminListingDetailPage";
+import FollowedPage from "./pages/FollowedPage";
 
 function ProtectedRoute({ children, roles }) {
   const { user } = useAuth();
@@ -43,6 +44,7 @@ export default function App() {
         <Route path="chat/:requestId" element={<ProtectedRoute roles={["USER", "MODERATOR"]}><ChatPage /></ProtectedRoute>} />
         <Route path="create" element={<ProtectedRoute roles={["USER", "MODERATOR"]}><CreateListingPage /></ProtectedRoute>} />
         <Route path="dashboard" element={<ProtectedRoute roles={["USER", "MODERATOR"]}><DashboardPage /></ProtectedRoute>} />
+        <Route path="followed" element={<ProtectedRoute roles={["USER", "MODERATOR"]}><FollowedPage /></ProtectedRoute>} />
         <Route path="profile" element={<ProtectedRoute roles={["USER", "MODERATOR"]}><ProfilePage /></ProtectedRoute>} />
         <Route path="*" element={<NotFound />} />
       </Route>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  ChevronDown, Compass, LayoutDashboard, Menu, Plus, Search, ShieldCheck, UserRound, X,
+  ChevronDown, Compass, Heart, LayoutDashboard, Menu, Plus, Search, ShieldCheck, UserRound, X,
 } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import { resolveMediaUrl } from "../api";
@@ -12,6 +12,7 @@ const navigation = [
   { label: "Categories", to: "/categories", icon: Search, end: true },
   { label: "Create listing", to: "/create", icon: Plus, auth: true },
   { label: "My dashboard", to: "/dashboard", icon: LayoutDashboard, auth: true },
+  { label: "Followed", to: "/followed", icon: Heart, auth: true },
   { label: "Admin dashboard", to: "/admin", icon: ShieldCheck, roles: ["ADMIN"] },
 ];
 
@@ -45,7 +46,6 @@ export default function AppLayout() {
         </button>
         <Logo />
         <nav className="top-links" aria-label="Main links">
-          <a href="#how-it-works">How it works</a>
           {user ? (
             <div className="profile-menu-wrap" ref={profileMenu}>
               <button type="button" className="user-menu" aria-expanded={profileOpen} aria-haspopup="menu" onClick={() => setProfileOpen((open) => !open)}>
@@ -80,7 +80,7 @@ export default function AppLayout() {
                   key={label}
                   to={to}
                   end={end}
-                  className={({ isActive }) => `side-link ${isActive && (label !== "Categories" || location.search.includes("category")) ? "side-link-active" : ""}`}
+                  className={({ isActive }) => `side-link ${isActive ? "side-link-active" : ""}`}
                   onClick={() => setDrawerOpen(false)}
                 >
                   <Icon size={18} strokeWidth={1.8} /><span>{label}</span>
@@ -88,12 +88,6 @@ export default function AppLayout() {
               ))}
             </nav>
 
-            <div className="campus-block">
-              <p className="eyebrow">YOUR CAMPUS</p>
-              <button type="button" className="campus-select">
-                <span className="campus-dot" /> IITU - Almaty <ChevronDown size={15} />
-              </button>
-            </div>
           </div>
 
           <div className="sidebar-bottom">
@@ -101,7 +95,7 @@ export default function AppLayout() {
               <div className="promo-icon"><span>↗</span></div>
               <strong>Give things a<br />second life.</strong>
               <p>Share what you no longer need with your campus.</p>
-              <Link to={user ? "/create" : "/register"} onClick={() => setDrawerOpen(false)}>Learn how it works <span>→</span></Link>
+              <Link to={user ? "/create" : "/register"} onClick={() => setDrawerOpen(false)}>Share an item <span>→</span></Link>
             </div>
             <p className="sidebar-footnote"><span>© 2025 CampusLoop</span></p>
           </div>

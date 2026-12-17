@@ -20,6 +20,9 @@ export async function apiRequest(path, { token, ...options } = {}) {
   }
 
   if (!response.ok) {
+    if (response.status === 401 && token) {
+      window.dispatchEvent(new Event("campusloop:unauthorized"));
+    }
     let message = `Request failed (${response.status})`;
     try {
       const problem = await response.json();

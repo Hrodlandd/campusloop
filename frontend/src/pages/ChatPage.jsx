@@ -14,16 +14,31 @@ export default function ChatPage() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const messagesEnd = useRef(null);
+  const requestInFlight = useRef(false);
+  const lastMessageId = useRef(null);
 
   const loadConversation = useCallback(async (showError = true) => {
+    if (requestInFlight.current || (!showError && document.hidden)) return;
+    requestInFlight.current = true;
     try {
-      const result = await apiRequest(`/api/requests/${requestId}/chat`, { token });
-      setConversation(result);
+      const afterId = lastMessageId.current;
+      const query = afterId === null ? "" : `?afterId=${afterId}`;
+      const result = await apiRequest(`/api/requests/${requestId}/chat${query}`, { token });
+      if (afterId === null) {
+        setConversation(result);
+      } else if (result.messages?.length) {
+        setConversation((current) => current ? ({
+          ...result,
+          messages: [...current.messages, ...result.messages],
+        }) : result);
+      }
+      if (result.messages?.length) lastMessageId.current = result.messages.at(-1).id;
       if (showError) setError("");
     } catch (cause) {
       if (showError) setError(cause.message);
     } finally {
       setLoading(false);
+      requestInFlight.current = false;
     }
   }, [requestId, token]);
 
@@ -76,7 +91,7 @@ export default function ChatPage() {
         <ErrorMessage>{error}</ErrorMessage>
         <div className="chat-messages" aria-live="polite">
           {conversation.messages.length === 0 ? (
-            <div className="chat-empty"><span>✳</span><strong>Say hello and get things going.</strong><p>Talk about the item and arrange a time to meet on campus.</p></div>
+            <div className="chat-empty"><MessageCircle size={24} aria-hidden="true" /><strong>Say hello and get things going.</strong><p>Talk about the item and arrange a time to meet on campus.</p></div>
           ) : conversation.messages.map((item) => {
             const ownMessage = item.senderId === user.id;
             return (
@@ -94,7 +109,7 @@ export default function ChatPage() {
           <input id="chat-message" value={message} onChange={(event) => setMessage(event.target.value)} maxLength={2000} placeholder="Write a message..." autoComplete="off" />
           <button type="submit" className="button button-primary" disabled={sending || !message.trim()} aria-label="Send message">{sending ? "Sending..." : <><span>Send</span><Send size={16} /></>}</button>
         </form>
-        <p className="chat-footnote">Be thoughtful. Meet in a public place on campus. <span>✳</span></p>
+        <p className="chat-footnote">Be thoughtful. Meet in a public place on campus.</p>
       </section>
     </div>
   );

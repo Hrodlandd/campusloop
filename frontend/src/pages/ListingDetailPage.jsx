@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Check, Clock3, MapPin, MessageCircle, PackageCheck, ShieldCheck, Sparkles, UserRound } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, Clock3, Image, MapPin, MessageCircle, PackageCheck, ShieldCheck, UserRound } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiRequest, resolveMediaUrl } from "../api";
 import { useAuth } from "../auth/AuthContext";
@@ -59,7 +59,7 @@ export default function ListingDetailPage() {
       <ErrorMessage>{error}</ErrorMessage>
       <div className="detail-grid">
         <div className={`detail-photo ${listing.imageUrl ? "" : "detail-photo-empty"}`}>
-          {listing.imageUrl ? <img src={resolveMediaUrl(listing.imageUrl)} alt={listing.title} /> : <span className="detail-placeholder">{listing.category === "BOOKS" ? "📚" : listing.category === "ELECTRONICS" ? "🎧" : "✳"}</span>}
+          {listing.imageUrl ? <img src={resolveMediaUrl(listing.imageUrl)} alt={listing.title} /> : <Image className="detail-placeholder" size={64} strokeWidth={1.25} aria-label="No listing image" />}
           <div className="photo-caption"><span>CampusLoop</span><span>IITU · Almaty</span></div>
         </div>
         <section className="detail-info">
@@ -86,7 +86,7 @@ export default function ListingDetailPage() {
           <div><span className="fact-icon fact-yellow"><Clock3 size={18} /></span><span><small>Listing status</small><strong>{listing.status[0] + listing.status.slice(1).toLowerCase()}</strong></span></div>
         </div>
       </section>
-      {!isOwner && user?.role !== "ADMIN" && <section className="detail-bottom-cta"><span>✳</span><div><strong>Have something good to pass on?</strong><p>Someone on campus might be looking for exactly what you have.</p></div><Link to={user ? "/create" : "/register"} className="button button-dark">Post an item <ArrowUpRight size={16} /></Link></section>}
+      {!isOwner && user?.role !== "ADMIN" && <section className="detail-bottom-cta"><div><strong>Have something good to pass on?</strong><p>Someone on campus might be looking for exactly what you have.</p></div><Link to={user ? "/create" : "/register"} className="button button-dark">Post an item <ArrowUpRight size={16} /></Link></section>}
     </div>
   );
 }

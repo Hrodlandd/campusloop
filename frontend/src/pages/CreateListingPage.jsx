@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, ImagePlus, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, ImagePlus, PackagePlus } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { apiRequest, resolveMediaUrl } from "../api";
 import { useAuth } from "../auth/AuthContext";
@@ -105,7 +105,7 @@ export default function CreateListingPage({ edit = false }) {
   return (
     <div className="page-wrap create-page">
       <Link to={edit ? "/dashboard" : "/"} className="back-link"><ArrowLeft size={16} /> {edit ? "Back to dashboard" : "Back to explore"}</Link>
-      <div className="create-heading"><span className="create-spark"><Sparkles size={20} /></span><p className="eyebrow">{edit ? "YOUR LISTING" : "CREATE LISTING"}</p><h1>{edit ? "Edit listing" : "Share an item"}</h1></div>
+      <div className="create-heading"><span className="create-heading-icon"><PackagePlus size={20} /></span><p className="eyebrow">{edit ? "YOUR LISTING" : "CREATE LISTING"}</p><h1>{edit ? "Edit listing" : "Share an item"}</h1></div>
       <form className="create-form" onSubmit={submit}>
         <ErrorMessage>{error}</ErrorMessage>
         <div className="create-form-heading"><div><h2>Listing details</h2></div><span className="required-note">* Required</span></div>

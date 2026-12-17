@@ -79,12 +79,27 @@ export default function DashboardPage() {
   }
 
   async function deleteListing(id) {
-    if (!window.confirm("Delete this listing? This will also remove its requests.")) return;
+    if (!window.confirm("Delete this listing? Pending requests will be declined. Reserved listings cannot be deleted.")) return;
     setBusyRequest(id);
     setError("");
     try {
       await apiRequest(`/api/listings/${id}`, { method: "DELETE", token });
       setNotice("Listing deleted.");
+      await load();
+    } catch (cause) {
+      setError(cause.message);
+    } finally {
+      setBusyRequest(null);
+    }
+  }
+
+  async function cancelRequest(id) {
+    setBusyRequest(id);
+    setError("");
+    setNotice("");
+    try {
+      await apiRequest(`/api/requests/${id}/cancel`, { method: "POST", token });
+      setNotice("Request cancelled.");
       await load();
     } catch (cause) {
       setError(cause.message);
@@ -123,16 +138,16 @@ export default function DashboardPage() {
           );
         })}</div> : <EmptyDashboard title="Nothing posted yet" text="The best time to pass something on is whenever you’re ready." action="Share your first item" to="/create" />
       ) : activeTab === "incoming" ? (
-        received.length ? <div className="request-list">{received.map((request) => <RequestRow key={request.id} request={request} incoming onDecide={decide} onConfirmClose={confirmClose} busy={busyRequest === request.id} />)}</div> : <EmptyDashboard title="No requests yet" text="When someone wants one of your items, their note will show up here." action="See what’s on campus" to="/" />
+        received.length ? <div className="request-list">{received.map((request) => <RequestRow key={request.id} request={request} incoming onDecide={decide} onConfirmClose={confirmClose} onCancel={cancelRequest} busy={busyRequest === request.id} />)}</div> : <EmptyDashboard title="No requests yet" text="When someone wants one of your items, their note will show up here." action="See what’s on campus" to="/" />
       ) : (
-        sent.length ? <div className="request-list">{sent.map((request) => <RequestRow key={request.id} request={request} onConfirmClose={confirmClose} busy={busyRequest === request.id} />)}</div> : <EmptyDashboard title="No requests sent" text="Find something useful and let its owner know you’re interested." action="Explore listings" to="/" />
+        sent.length ? <div className="request-list">{sent.map((request) => <RequestRow key={request.id} request={request} onConfirmClose={confirmClose} onCancel={cancelRequest} busy={busyRequest === request.id} />)}</div> : <EmptyDashboard title="No requests sent" text="Find something useful and let its owner know you’re interested." action="Explore listings" to="/" />
       )}
       <div className="dashboard-footnote">CampusLoop</div>
     </div>
   );
 }
 
-function RequestRow({ request, incoming, onDecide, onConfirmClose, busy }) {
+function RequestRow({ request, incoming, onDecide, onConfirmClose, onCancel, busy }) {
   const alreadyConfirmed = incoming ? request.ownerConfirmedClosure : request.requesterConfirmedClosure;
   const otherConfirmed = incoming ? request.requesterConfirmedClosure : request.ownerConfirmedClosure;
   return (
@@ -147,8 +162,10 @@ function RequestRow({ request, incoming, onDecide, onConfirmClose, busy }) {
           <button type="button" className="mini-action" disabled={busy || alreadyConfirmed} onClick={() => onConfirmClose(request.id)}>
             <Check size={15} />{alreadyConfirmed ? (otherConfirmed ? "Confirmed" : "Waiting for confirmation") : "Confirm closure"}
           </button>
+          <button type="button" className="mini-action action-decline" disabled={busy} onClick={() => onCancel(request.id)}><X size={15} /> Cancel exchange</button>
         </div>
       )}
+      {!incoming && request.status === "PENDING" && <button type="button" className="mini-action action-decline" disabled={busy} onClick={() => onCancel(request.id)}><X size={15} /> Cancel request</button>}
       {request.status === "COMPLETED" && <span className="request-status request-completed"><span />closed</span>}
       {!incoming && request.status !== "ACCEPTED" && <Link to={`/listings/${request.listingId}`} className="request-open">View item <ArrowUpRight size={15} /></Link>}
     </article>

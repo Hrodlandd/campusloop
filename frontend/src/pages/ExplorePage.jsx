@@ -10,6 +10,7 @@ export default function ExplorePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [keyword, setKeyword] = useState(searchParams.get("keyword") ?? "");
   const [listings, setListings] = useState([]);
+  const [page, setPage] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const { user } = useAuth();
@@ -18,16 +19,18 @@ export default function ExplorePage() {
     let active = true;
     setLoading(true);
     setError("");
+    const requestedPage = Number(searchParams.get("page") ?? 0);
+    const pageNumber = Number.isInteger(requestedPage) && requestedPage >= 0 ? requestedPage : 0;
     const timer = window.setTimeout(() => {
       apiRequest(`/api/listings${queryString({
         keyword: searchParams.get("keyword"),
         category: searchParams.get("category"),
         transactionType: searchParams.get("type"),
-        page: 0,
+        page: pageNumber,
         size: 12,
         sort: "createdAt,desc",
       })}`)
-        .then((page) => { if (active) setListings(page.content ?? []); })
+        .then((result) => { if (active) { setPage(result); setListings(result.content ?? []); } })
         .catch((cause) => { if (active) setError(cause.message); })
         .finally(() => { if (active) setLoading(false); });
     }, searchParams.get("keyword") ? 200 : 0);
@@ -38,6 +41,14 @@ export default function ExplorePage() {
     event.preventDefault();
     const next = new URLSearchParams(searchParams);
     keyword.trim() ? next.set("keyword", keyword.trim()) : next.delete("keyword");
+    next.delete("page");
+    setSearchParams(next);
+  }
+
+  function changePage(nextPage) {
+    const next = new URLSearchParams(searchParams);
+    if (nextPage > 0) next.set("page", String(nextPage));
+    else next.delete("page");
     setSearchParams(next);
   }
 
@@ -60,7 +71,10 @@ export default function ExplorePage() {
         </div>
         <ErrorMessage>{error}</ErrorMessage>
         {loading ? <Loading label="Loading listings..." /> : listings.length ? (
-          <div className="listing-grid">{listings.map((listing, index) => <ListingCard key={listing.id} listing={listing} index={index} />)}</div>
+          <>
+            <div className="listing-grid">{listings.map((listing, index) => <ListingCard key={listing.id} listing={listing} index={index} />)}</div>
+            {page?.totalPages > 1 && <div className="moderation-pagination"><button type="button" className="button button-secondary" disabled={page.first} onClick={() => changePage(page.number - 1)}>Previous</button><span>Page {page.number + 1} of {page.totalPages}</span><button type="button" className="button button-secondary" disabled={page.last} onClick={() => changePage(page.number + 1)}>Next</button></div>}
+          </>
         ) : !error ? (
           <div className="empty-explore">
             <div><h3>No listings yet</h3><p>Create the first listing for this marketplace.</p></div>
