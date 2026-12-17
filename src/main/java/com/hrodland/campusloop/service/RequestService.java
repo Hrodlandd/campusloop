@@ -11,6 +11,7 @@ import com.hrodland.campusloop.model.Listing;
 import com.hrodland.campusloop.model.ListingStatus;
 import com.hrodland.campusloop.model.UserRole;
 import com.hrodland.campusloop.repository.ExchangeRequestRepository;
+import com.hrodland.campusloop.repository.FollowedListingRepository;
 import com.hrodland.campusloop.repository.ListingRepository;
 import com.hrodland.campusloop.repository.UserRepository;
 import org.springframework.http.HttpStatus;
@@ -22,11 +23,14 @@ import java.util.List;
 @Service
 public class RequestService {
     private final ExchangeRequestRepository requests;
+    private final FollowedListingRepository followedListings;
     private final ListingRepository listings;
     private final UserRepository users;
 
-    public RequestService(ExchangeRequestRepository requests, ListingRepository listings, UserRepository users) {
+    public RequestService(ExchangeRequestRepository requests, FollowedListingRepository followedListings,
+                          ListingRepository listings, UserRepository users) {
         this.requests = requests;
+        this.followedListings = followedListings;
         this.listings = listings;
         this.users = users;
     }
@@ -37,7 +41,7 @@ public class RequestService {
         requireNotAdmin(requester, "Admins cannot create exchange requests");
         Listing listing = listings.findByIdForUpdate(listingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
-        if (listing.getDeletedAt() != null) {
+        if (listing.getDeletedAt() != null || listing.getOwner().isBanned()) {
             throw new ResourceNotFoundException("Listing not found");
         }
         if (listing.getOwner().getId().equals(requester.getId())) {
@@ -87,21 +91,31 @@ public class RequestService {
     }
 
     @Transactional
-    public void completeListing(String email, Long listingId) {
-        AppUser owner = findUser(email);
-        requireNotAdmin(owner, "Admins cannot complete marketplace listings");
-        Listing listing = listings.findByIdForUpdate(listingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
-        if (!listing.getOwner().getId().equals(owner.getId())) {
-            throw new BusinessException(HttpStatus.FORBIDDEN, "You do not own this listing");
+    public ExchangeRequestResponse confirmClosure(String email, Long requestId) {
+        AppUser user = findUser(email);
+        requireNotAdmin(user, "Admins cannot confirm exchange closures");
+        ExchangeRequest request = requests.findById(requestId)
+                .orElseThrow(() -> new ResourceNotFoundException("Request not found"));
+        if (request.getStatus() != ExchangeRequestStatus.ACCEPTED) {
+            throw new BusinessException(HttpStatus.CONFLICT, "Only accepted requests can be closed");
         }
-        if (listing.getDeletedAt() != null) {
-            throw new ResourceNotFoundException("Listing not found");
+        Long ownerId = request.getListing().getOwner().getId();
+        Long requesterId = request.getRequester().getId();
+        if (user.getId().equals(ownerId)) {
+            request.confirmOwnerClosure();
+        } else if (user.getId().equals(requesterId)) {
+            request.confirmRequesterClosure();
+        } else {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "You are not a participant in this request");
         }
-        if (listing.getStatus() != ListingStatus.RESERVED) {
-            throw new BusinessException(HttpStatus.CONFLICT, "Only reserved listings can be completed");
+        if (request.isOwnerConfirmedClosure() && request.isRequesterConfirmedClosure()) {
+            request.setStatus(ExchangeRequestStatus.COMPLETED);
+            Listing listing = listings.findByIdForUpdate(request.getListing().getId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
+            listing.setStatus(ListingStatus.COMPLETED);
+            followedListings.deleteByListingId(listing.getId());
         }
-        listing.setStatus(ListingStatus.COMPLETED);
+        return toResponse(request);
     }
 
     @Transactional(readOnly = true)
@@ -137,6 +151,7 @@ public class RequestService {
         return new ExchangeRequestResponse(request.getId(), request.getListing().getId(),
                 request.getListing().getTitle(), request.getRequester().getId(),
                 request.getRequester().getFullName(), request.getMessage(), request.getStatus(),
+                request.isOwnerConfirmedClosure(), request.isRequesterConfirmedClosure(),
                 request.getCreatedAt(), request.getUpdatedAt());
     }
 }

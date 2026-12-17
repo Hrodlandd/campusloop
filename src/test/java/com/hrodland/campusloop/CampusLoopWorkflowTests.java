@@ -18,6 +18,7 @@ import com.hrodland.campusloop.exception.BusinessException;
 import com.hrodland.campusloop.model.AppUser;
 import com.hrodland.campusloop.model.UserRole;
 import com.hrodland.campusloop.repository.ChatMessageRepository;
+import com.hrodland.campusloop.repository.FollowedListingRepository;
 import com.hrodland.campusloop.repository.UserRepository;
 import com.hrodland.campusloop.service.AuthService;
 import com.hrodland.campusloop.service.ChatService;
@@ -65,6 +66,9 @@ class CampusLoopWorkflowTests {
 
     @Autowired
     private ChatMessageRepository chatMessages;
+
+    @Autowired
+    private FollowedListingRepository followedListings;
 
     @Autowired
     private MockMvc mockMvc;
@@ -138,13 +142,107 @@ class CampusLoopWorkflowTests {
         assertThatThrownBy(() -> chatService.getConversation(secondRequester.user().email(), created.id()))
                 .isInstanceOf(BusinessException.class);
 
-        requestService.completeListing(owner.user().email(), listing.id());
+        var ownerConfirmation = requestService.confirmClosure(owner.user().email(), created.id());
+        assertThat(ownerConfirmation.ownerConfirmedClosure()).isTrue();
+        assertThat(ownerConfirmation.status()).isEqualTo(ExchangeRequestStatus.ACCEPTED);
+        assertThat(listingService.get(listing.id()).status()).isEqualTo(ListingStatus.RESERVED);
+        var requesterConfirmation = requestService.confirmClosure(requester.user().email(), created.id());
+        assertThat(requesterConfirmation.requesterConfirmedClosure()).isTrue();
+        assertThat(requesterConfirmation.status()).isEqualTo(ExchangeRequestStatus.COMPLETED);
         assertThat(listingService.get(listing.id()).status()).isEqualTo(ListingStatus.COMPLETED);
-        listingService.delete(owner.user().email(), listing.id());
+        assertThat(listingService.search(null, null, null, null, null,
+                org.springframework.data.domain.PageRequest.of(0, 100)).getContent())
+                .noneMatch(item -> item.id().equals(listing.id()));
+        assertThat(listingService.getAllForModeration(org.springframework.data.domain.PageRequest.of(0, 100))
+                .getContent()).anyMatch(item -> item.id().equals(listing.id()));
+        assertThatThrownBy(() -> listingService.delete(owner.user().email(), listing.id()))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> listingService.moderateDelete(
+                "campus-admin@campus.test", listing.id(), "Remove completed listing"))
+                .isInstanceOf(BusinessException.class);
         assertThat(chatMessages.count()).isEqualTo(1);
         assertThat(listingService.getOwnedListings(owner.user().email()))
+                .anyMatch(item -> item.id().equals(listing.id())
+                        && item.status() == ListingStatus.COMPLETED);
+    }
+
+    @Test
+    void adminCanBanAndUnbanUsersAndBannedListingsAreHidden() throws Exception {
+        String suffix = Long.toString(System.nanoTime());
+        AuthResponse owner = authService.register(new RegisterRequest(
+                "Ban Test User", "ban-test-" + suffix + "@iitu.edu.kz", "ban-test-password"));
+        AuthResponse admin = authService.login(new LoginRequest(
+                "campus-admin@campus.test", "test-admin-password-123"));
+        ListingResponse listing = listingService.create(owner.user().email(),
+                new ListingUpsertRequest("Hidden while banned", "Listing owned by banned user",
+                        ListingCategory.BOOKS, ItemCondition.GOOD, TransactionType.FREE, null, null));
+
+        mockMvc.perform(post("/api/admin/users/{id}/ban", owner.user().id())
+                        .header("Authorization", "Bearer " + admin.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.banned").value(true));
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest(owner.user().email(), "ban-test-password")))
+                .isInstanceOf(org.springframework.security.authentication.BadCredentialsException.class);
+        assertThat(listingService.search(null, null, null, null, null,
+                org.springframework.data.domain.PageRequest.of(0, 100)).getContent())
                 .noneMatch(item -> item.id().equals(listing.id()));
-        assertThatThrownBy(() -> listingService.get(listing.id())).isInstanceOf(ResourceNotFoundException.class);
+        mockMvc.perform(get("/api/users/me")
+                        .header("Authorization", "Bearer " + owner.accessToken()))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/admin/users/{id}/unban", owner.user().id())
+                        .header("Authorization", "Bearer " + admin.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.banned").value(false));
+        assertThat(authService.login(new LoginRequest(owner.user().email(), "ban-test-password"))
+                .accessToken()).isNotBlank();
+        assertThat(listingService.search(null, null, null, null, null,
+                org.springframework.data.domain.PageRequest.of(0, 100)).getContent())
+                .anyMatch(item -> item.id().equals(listing.id()));
+    }
+
+    @Test
+    void usersCanFollowListingsAndCompletedListingsDisappearFromFollowed() throws Exception {
+        String suffix = Long.toString(System.nanoTime());
+        AuthResponse owner = authService.register(new RegisterRequest(
+                "Followed Listing Owner", "follow-owner-" + suffix + "@iitu.edu.kz", "owner-pass-123"));
+        AuthResponse follower = authService.register(new RegisterRequest(
+                "Listing Follower", "follower-" + suffix + "@iitu.edu.kz", "follower-pass-123"));
+        ListingResponse listing = listingService.create(owner.user().email(),
+                new ListingUpsertRequest("Follow me", "A listing to follow",
+                        ListingCategory.BOOKS, ItemCondition.GOOD, TransactionType.FREE, null, null));
+
+        mockMvc.perform(post("/api/users/me/followed/{id}", listing.id())
+                        .header("Authorization", "Bearer " + follower.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(listing.id()));
+        mockMvc.perform(get("/api/users/me/followed")
+                        .header("Authorization", "Bearer " + follower.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id").value(org.hamcrest.Matchers.hasItem(listing.id().intValue())));
+        mockMvc.perform(delete("/api/users/me/followed/{id}", listing.id())
+                        .header("Authorization", "Bearer " + follower.accessToken()))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/users/me/followed")
+                        .header("Authorization", "Bearer " + follower.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+        mockMvc.perform(post("/api/users/me/followed/{id}", listing.id())
+                        .header("Authorization", "Bearer " + follower.accessToken()))
+                .andExpect(status().isOk());
+
+        var request = requestService.create(follower.user().email(), listing.id(),
+                new RequestCreateRequest(null));
+        requestService.accept(owner.user().email(), request.id());
+        requestService.confirmClosure(owner.user().email(), request.id());
+        requestService.confirmClosure(follower.user().email(), request.id());
+        mockMvc.perform(get("/api/users/me/followed")
+                        .header("Authorization", "Bearer " + follower.accessToken()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+        assertThat(followedListings.existsByUserIdAndListingId(follower.user().id(), listing.id())).isFalse();
+
     }
 
     @Test

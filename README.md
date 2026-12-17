@@ -32,6 +32,8 @@ Send the returned token on protected routes as `Authorization: Bearer <accessTok
 |---|---|---|
 | GET, PATCH | `/api/users/me` | Read or update the signed-in profile |
 | POST, DELETE | `/api/users/me/profile-image` | Upload or remove the signed-in user's profile picture |
+| GET | `/api/users/me/followed` | List followed listings that are still active |
+| POST, DELETE | `/api/users/me/followed/{listingId}` | Follow or unfollow a listing |
 | GET | `/api/users/{id}/profile-image` | Read a profile picture through the controlled image endpoint |
 | GET, POST | `/api/listings` | Browse listings or create a listing |
 | GET, PUT, DELETE | `/api/listings/{id}` | View, edit, or delete a listing |
@@ -41,7 +43,7 @@ Send the returned token on protected routes as `Authorization: Bearer <accessTok
 | GET | `/api/users/me/requests/received` | View incoming requests |
 | POST | `/api/requests/{id}/accept` | Accept a pending request |
 | POST | `/api/requests/{id}/decline` | Decline a pending request |
-| POST | `/api/listings/{id}/complete` | Mark a reserved listing completed |
+| POST | `/api/requests/{requestId}/confirm-close` | Confirm closure; closes only after both participants confirm |
 | GET | `/api/requests/{id}/chat` | Read chat after the request is accepted |
 | POST | `/api/requests/{id}/messages` | Send a message in an accepted request chat |
 | GET | `/api/admin/overview` | (Admin) View user and published-listing totals |
@@ -49,8 +51,13 @@ Send the returned token on protected routes as `Authorization: Bearer <accessTok
 | GET | `/api/admin/listings/{id}` | (Admin) Inspect a listing |
 | DELETE | `/api/admin/listings/{id}` | (Admin) Archive a listing with a required reason |
 | GET | `/api/admin/listings/{id}/history` | (Admin) Read moderation history |
+| GET | `/api/admin/users` | (Admin) List users and ban status |
+| POST | `/api/admin/users/{userId}/ban` | (Admin) Ban a user and invalidate their active tokens |
+| POST | `/api/admin/users/{userId}/unban` | (Admin) Restore a banned user's access |
 
 Listing search accepts `keyword`, `category`, `condition`, `transactionType`, `status`, `page`, `size`, and `sort` query parameters. Enum values are the uppercase names defined in the API responses. Sale listings require a positive price; free and exchange listings do not accept a price. Create and update listing forms accept an optional PNG or JPEG photo up to 5 MB; uploaded images are served from `/uploads/` and saved in the `uploads` directory by default. Set `UPLOAD_DIR` to a persistent directory when deploying the backend. Existing external image URLs continue to work.
+
+Listings from completed exchanges are retained indefinitely, hidden from public search, and visible in the admin listing view as read-only archived records. Admins cannot archive or modify a completed listing.
 
 The React app has a separate Categories page; category counts and category listings use the backend's category-filtered, paginated listing search rather than filtering all listings in the browser.
 

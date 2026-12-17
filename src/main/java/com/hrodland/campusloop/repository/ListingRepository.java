@@ -26,13 +26,16 @@ public interface ListingRepository extends JpaRepository<Listing, Long> {
               and (:condition is null or l.condition = :condition)
               and (:transactionType is null or l.transactionType = :transactionType)
               and (:status is null or l.status = :status)
+              and l.status <> :archivedStatus
               and l.deletedAt is null
+              and l.owner.banned = false
             """)
     Page<Listing> search(@Param("keyword") String keyword,
                          @Param("category") ListingCategory category,
                          @Param("condition") ItemCondition condition,
                          @Param("transactionType") TransactionType transactionType,
                          @Param("status") ListingStatus status,
+                         @Param("archivedStatus") ListingStatus archivedStatus,
                          Pageable pageable);
 
     List<Listing> findByOwnerIdAndDeletedAtIsNullOrderByCreatedAtDesc(Long ownerId);

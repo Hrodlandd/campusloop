@@ -15,6 +15,7 @@ import com.hrodland.campusloop.model.TransactionType;
 import com.hrodland.campusloop.model.UserRole;
 import com.hrodland.campusloop.repository.ListingRepository;
 import com.hrodland.campusloop.repository.ListingModerationHistoryRepository;
+import com.hrodland.campusloop.repository.FollowedListingRepository;
 import com.hrodland.campusloop.repository.UserRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -31,13 +32,16 @@ public class ListingService {
     private final ListingRepository listings;
     private final UserRepository users;
     private final ListingModerationHistoryRepository moderationHistory;
+    private final FollowedListingRepository followedListings;
     private final ListingImageStorage imageStorage;
 
     public ListingService(ListingRepository listings, UserRepository users,
-                          ListingModerationHistoryRepository moderationHistory, ListingImageStorage imageStorage) {
+                          ListingModerationHistoryRepository moderationHistory,
+                          FollowedListingRepository followedListings, ListingImageStorage imageStorage) {
         this.listings = listings;
         this.users = users;
         this.moderationHistory = moderationHistory;
+        this.followedListings = followedListings;
         this.imageStorage = imageStorage;
     }
 
@@ -49,7 +53,8 @@ public class ListingService {
                                         ListingStatus status,
                                         Pageable pageable) {
         String query = keyword == null || keyword.isBlank() ? null : keyword.trim();
-        return listings.search(query, category, condition, transactionType, status, pageable).map(this::toResponse);
+        return listings.search(query, category, condition, transactionType, status,
+                ListingStatus.COMPLETED, pageable).map(this::toResponse);
     }
 
     @Transactional(readOnly = true)
@@ -118,6 +123,10 @@ public class ListingService {
         requireNotAdmin(owner, "Admins cannot delete listings through owner actions");
         Listing listing = findActiveListing(id);
         requireOwner(listing, owner);
+        if (listing.getStatus() == ListingStatus.COMPLETED) {
+            throw new BusinessException(HttpStatus.CONFLICT, "Completed listings are archived and read-only");
+        }
+        followedListings.deleteByListingId(id);
         listing.archive();
     }
 
@@ -142,11 +151,15 @@ public class ListingService {
         if (listing.getDeletedAt() != null) {
             throw new BusinessException(HttpStatus.CONFLICT, "This listing is already archived");
         }
+        if (listing.getStatus() == ListingStatus.COMPLETED) {
+            throw new BusinessException(HttpStatus.CONFLICT, "Completed listings are archived and read-only");
+        }
         String normalizedReason = reason == null ? null : reason.trim();
         if (normalizedReason == null || normalizedReason.isBlank() || normalizedReason.length() > 1000) {
             throw new BusinessException(HttpStatus.BAD_REQUEST,
                     "A moderation reason of 1 to 1000 characters is required");
         }
+        followedListings.deleteByListingId(id);
         listing.archive();
         moderationHistory.save(new ListingModerationHistory(listing.getId(), admin.getId(), normalizedReason, "ARCHIVE"));
     }
@@ -186,7 +199,7 @@ public class ListingService {
 
     private Listing findActiveListing(Long id) {
         Listing listing = findListing(id);
-        if (listing.getDeletedAt() != null) {
+        if (listing.getDeletedAt() != null || listing.getOwner().isBanned()) {
             throw new ResourceNotFoundException("Listing not found");
         }
         return listing;
@@ -209,7 +222,7 @@ public class ListingService {
         }
     }
 
-    private ListingResponse toResponse(Listing listing) {
+    public ListingResponse toResponse(Listing listing) {
         return new ListingResponse(listing.getId(), listing.getTitle(), listing.getDescription(),
                 listing.getCategory(), listing.getCondition(), listing.getTransactionType(), listing.getPrice(),
                 listing.getImageUrl(), listing.getStatus(), listing.getOwner().getId(),

@@ -61,6 +61,9 @@ public class AuthService {
         } catch (org.springframework.security.core.userdetails.UsernameNotFoundException exception) {
             throw new BadCredentialsException("Invalid email or password");
         }
+        if (!details.isEnabled()) {
+            throw new BadCredentialsException("Invalid email or password");
+        }
         if (!passwordEncoder.matches(request.password(), details.getPassword())) {
             throw new BadCredentialsException("Invalid email or password");
         }

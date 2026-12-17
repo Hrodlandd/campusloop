@@ -38,6 +38,9 @@ public class AppUser {
     @Column(nullable = false, length = 16, columnDefinition = "varchar(16) default 'USER' not null")
     private UserRole role = UserRole.USER;
 
+    @Column(nullable = false)
+    private boolean banned;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -94,6 +97,14 @@ public class AppUser {
 
     public UserRole getRole() {
         return role;
+    }
+
+    public boolean isBanned() {
+        return banned;
+    }
+
+    public void setBanned(boolean banned) {
+        this.banned = banned;
     }
 
     public Instant getCreatedAt() {

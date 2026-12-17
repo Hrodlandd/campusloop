@@ -12,6 +12,8 @@ public record ExchangeRequestResponse(
         String requesterName,
         String message,
         ExchangeRequestStatus status,
+        boolean ownerConfirmedClosure,
+        boolean requesterConfirmedClosure,
         Instant createdAt,
         Instant updatedAt
 ) {

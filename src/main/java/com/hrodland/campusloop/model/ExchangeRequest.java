@@ -38,6 +38,12 @@ public class ExchangeRequest {
     @Column(nullable = false, length = 16)
     private ExchangeRequestStatus status = ExchangeRequestStatus.PENDING;
 
+    @Column(nullable = false)
+    private boolean ownerConfirmedClosure;
+
+    @Column(nullable = false)
+    private boolean requesterConfirmedClosure;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -55,6 +61,22 @@ public class ExchangeRequest {
 
     public void setStatus(ExchangeRequestStatus status) {
         this.status = status;
+    }
+
+    public void confirmOwnerClosure() {
+        this.ownerConfirmedClosure = true;
+    }
+
+    public void confirmRequesterClosure() {
+        this.requesterConfirmedClosure = true;
+    }
+
+    public boolean isOwnerConfirmedClosure() {
+        return ownerConfirmedClosure;
+    }
+
+    public boolean isRequesterConfirmedClosure() {
+        return requesterConfirmedClosure;
     }
 
     @PrePersist

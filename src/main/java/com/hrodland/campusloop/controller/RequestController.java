@@ -53,9 +53,8 @@ public class RequestController {
         return requestService.decline(authentication.getName(), requestId);
     }
 
-    @PostMapping("/listings/{listingId}/complete")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void complete(Authentication authentication, @PathVariable Long listingId) {
-        requestService.completeListing(authentication.getName(), listingId);
+    @PostMapping("/requests/{requestId}/confirm-close")
+    public ExchangeRequestResponse confirmClose(Authentication authentication, @PathVariable Long requestId) {
+        return requestService.confirmClosure(authentication.getName(), requestId);
     }
 }
