@@ -20,12 +20,13 @@ public interface ListingRepository extends JpaRepository<Listing, Long> {
     @Query("""
             select l from Listing l
             where (:keyword is null
-                or lower(l.title) like lower(concat('%', :keyword, '%'))
-                or lower(l.description) like lower(concat('%', :keyword, '%')))
+                or lower(cast(l.title as string)) like lower(concat('%', cast(:keyword as string), '%'))
+                or lower(cast(l.description as string)) like lower(concat('%', cast(:keyword as string), '%')))
               and (:category is null or l.category = :category)
               and (:condition is null or l.condition = :condition)
               and (:transactionType is null or l.transactionType = :transactionType)
               and (:status is null or l.status = :status)
+              and l.deletedAt is null
             """)
     Page<Listing> search(@Param("keyword") String keyword,
                          @Param("category") ListingCategory category,
@@ -34,7 +35,7 @@ public interface ListingRepository extends JpaRepository<Listing, Long> {
                          @Param("status") ListingStatus status,
                          Pageable pageable);
 
-    List<Listing> findByOwnerIdOrderByCreatedAtDesc(Long ownerId);
+    List<Listing> findByOwnerIdAndDeletedAtIsNullOrderByCreatedAtDesc(Long ownerId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select l from Listing l join fetch l.owner where l.id = :id")

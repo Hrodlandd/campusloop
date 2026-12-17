@@ -20,6 +20,7 @@ public record ListingResponse(
         ListingStatus status,
         Long ownerId,
         String ownerName,
-        Instant createdAt
+        Instant createdAt,
+        Instant deletedAt
 ) {
 }

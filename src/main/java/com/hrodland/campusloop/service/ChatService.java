@@ -9,6 +9,7 @@ import com.hrodland.campusloop.model.AppUser;
 import com.hrodland.campusloop.model.ChatMessage;
 import com.hrodland.campusloop.model.ExchangeRequest;
 import com.hrodland.campusloop.model.ExchangeRequestStatus;
+import com.hrodland.campusloop.model.UserRole;
 import com.hrodland.campusloop.repository.ChatMessageRepository;
 import com.hrodland.campusloop.repository.ExchangeRequestRepository;
 import com.hrodland.campusloop.repository.UserRepository;
@@ -61,6 +62,9 @@ public class ChatService {
     }
 
     private void requireParticipant(ExchangeRequest request, AppUser user) {
+        if (user.getRole() == UserRole.ADMIN) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "Admins cannot participate in marketplace chats");
+        }
         boolean isRequester = request.getRequester().getId().equals(user.getId());
         boolean isOwner = request.getListing().getOwner().getId().equals(user.getId());
         if (!isRequester && !isOwner) {

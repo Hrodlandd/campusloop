@@ -8,14 +8,17 @@ import com.hrodland.campusloop.dto.ListingResponse;
 import com.hrodland.campusloop.dto.ListingUpsertRequest;
 import com.hrodland.campusloop.dto.RegisterRequest;
 import com.hrodland.campusloop.dto.RequestCreateRequest;
+import com.hrodland.campusloop.exception.ResourceNotFoundException;
 import com.hrodland.campusloop.model.ExchangeRequestStatus;
 import com.hrodland.campusloop.model.ItemCondition;
 import com.hrodland.campusloop.model.ListingCategory;
 import com.hrodland.campusloop.model.ListingStatus;
 import com.hrodland.campusloop.model.TransactionType;
 import com.hrodland.campusloop.exception.BusinessException;
+import com.hrodland.campusloop.model.AppUser;
 import com.hrodland.campusloop.model.UserRole;
 import com.hrodland.campusloop.repository.ChatMessageRepository;
+import com.hrodland.campusloop.repository.UserRepository;
 import com.hrodland.campusloop.service.AuthService;
 import com.hrodland.campusloop.service.ChatService;
 import com.hrodland.campusloop.service.ListingService;
@@ -26,11 +29,21 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest
+@AutoConfigureMockMvc
 class CampusLoopWorkflowTests {
     @Autowired
     private AuthService authService;
@@ -53,6 +66,15 @@ class CampusLoopWorkflowTests {
     @Autowired
     private ChatMessageRepository chatMessages;
 
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private UserRepository users;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
     @Test
     void bootstrapAdminGetsStaffRoleInItsJwt() {
         AuthResponse admin = authService.login(new LoginRequest("campus-admin@campus.test", "test-admin-password-123"));
@@ -63,14 +85,28 @@ class CampusLoopWorkflowTests {
     }
 
     @Test
+    void newlyCreatedListingAppearsInPublicAndCategorySearch() throws Exception {
+        String suffix = Long.toString(System.nanoTime());
+        AuthResponse owner = authService.register(new RegisterRequest(
+                "Visible Owner", "visible-owner-" + suffix + "@iitu.edu.kz", "owner-pass-123"));
+        ListingResponse listing = listingService.create(owner.user().email(),
+                new ListingUpsertRequest("Visible Java textbook", "Newly published",
+                        ListingCategory.BOOKS, ItemCondition.GOOD, TransactionType.FREE, null, null));
+
+        mockMvc.perform(get("/api/listings").param("category", "BOOKS"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].id").value(org.hamcrest.Matchers.hasItem(listing.id().intValue())));
+    }
+
+    @Test
     void listingRequestCanBeAcceptedAndCompleted() {
         String suffix = Long.toString(System.nanoTime());
         AuthResponse owner = authService.register(new RegisterRequest(
-                "Listing Owner", "owner-" + suffix + "@campus.test", "owner-pass-123"));
+                "Listing Owner", "owner-" + suffix + "@iitu.edu.kz", "owner-pass-123"));
         AuthResponse requester = authService.register(new RegisterRequest(
-                "Listing Requester", "requester-" + suffix + "@campus.test", "requester-pass-123"));
+                "Listing Requester", "requester-" + suffix + "@iitu.edu.kz", "requester-pass-123"));
         AuthResponse secondRequester = authService.register(new RegisterRequest(
-                "Second Requester", "second-" + suffix + "@campus.test", "second-pass-123"));
+                "Second Requester", "second-" + suffix + "@iitu.edu.kz", "second-pass-123"));
         assertThat(requester.user().role()).isEqualTo(UserRole.USER);
         assertThat(authService.login(new LoginRequest(
                 requester.user().email(), "requester-pass-123")).accessToken()).isNotBlank();
@@ -105,6 +141,92 @@ class CampusLoopWorkflowTests {
         requestService.completeListing(owner.user().email(), listing.id());
         assertThat(listingService.get(listing.id()).status()).isEqualTo(ListingStatus.COMPLETED);
         listingService.delete(owner.user().email(), listing.id());
-        assertThat(chatMessages.count()).isZero();
+        assertThat(chatMessages.count()).isEqualTo(1);
+        assertThat(listingService.getOwnedListings(owner.user().email()))
+                .noneMatch(item -> item.id().equals(listing.id()));
+        assertThatThrownBy(() -> listingService.get(listing.id())).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void adminModerationArchivesListingAndStoresAuditableReason() throws Exception {
+        String suffix = Long.toString(System.nanoTime());
+        AuthResponse owner = authService.register(new RegisterRequest(
+                "Moderation Owner", "moderation-owner-" + suffix + "@iitu.edu.kz", "owner-pass-123"));
+        AuthResponse admin = authService.login(new LoginRequest(
+                "campus-admin@campus.test", "test-admin-password-123"));
+        ListingResponse listing = listingService.create(owner.user().email(),
+                new ListingUpsertRequest("Archived book", "To be archived",
+                        ListingCategory.BOOKS, ItemCondition.GOOD, TransactionType.FREE, null, null));
+
+        assertThatThrownBy(() -> listingService.create(admin.user().email(),
+                new ListingUpsertRequest("Forbidden", "Admin listing",
+                        ListingCategory.BOOKS, ItemCondition.GOOD, TransactionType.FREE, null, null)))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> requestService.create(admin.user().email(), listing.id(),
+                new RequestCreateRequest(null))).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> requestService.accept(admin.user().email(), 1L))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> requestService.decline(admin.user().email(), 1L))
+                .isInstanceOf(BusinessException.class);
+
+        mockMvc.perform(delete("/api/admin/listings/{id}", listing.id())
+                        .header("Authorization", "Bearer " + admin.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Duplicate listing\"}"))
+                .andExpect(status().isNoContent());
+
+        assertThatThrownBy(() -> listingService.get(listing.id())).isInstanceOf(ResourceNotFoundException.class);
+        assertThat(listingService.search(null, null, null, null, null,
+                org.springframework.data.domain.PageRequest.of(0, 100)).getContent())
+                .noneMatch(item -> item.id().equals(listing.id()));
+        assertThat(listingService.getOwnedListings(owner.user().email()))
+                .noneMatch(item -> item.id().equals(listing.id()));
+        assertThat(listingService.getAllForModeration(org.springframework.data.domain.PageRequest.of(0, 100))
+                .getContent()).filteredOn(item -> item.id().equals(listing.id()))
+                .singleElement()
+                .satisfies(item -> {
+                    assertThat(item.deletedAt()).isNotNull();
+                    assertThat(item.status()).isEqualTo(ListingStatus.AVAILABLE);
+                });
+        assertThat(listingService.getModerationHistory(listing.id()))
+                .singleElement()
+                .satisfies(entry -> {
+                    assertThat(entry.listingId()).isEqualTo(listing.id());
+                    assertThat(entry.adminId()).isEqualTo(admin.user().id());
+                    assertThat(entry.reason()).isEqualTo("Duplicate listing");
+                    assertThat(entry.action()).isEqualTo("ARCHIVE");
+                    assertThat(entry.createdAt()).isNotNull();
+                });
+
+        mockMvc.perform(get("/api/admin/listings")
+                        .header("Authorization", "Bearer " + admin.accessToken()))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/listings/{id}", listing.id())
+                        .header("Authorization", "Bearer " + admin.accessToken()))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/overview")
+                        .header("Authorization", "Bearer " + admin.accessToken()))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/admin/listings")
+                        .header("Authorization", "Bearer " + owner.accessToken()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/overview")
+                        .header("Authorization", "Bearer " + owner.accessToken()))
+                .andExpect(status().isForbidden());
+        String moderatorEmail = "moderator-" + suffix + "@iitu.edu.kz";
+        users.save(new AppUser("Test Moderator", moderatorEmail,
+                passwordEncoder.encode("moderator-pass-123"), UserRole.MODERATOR));
+        AuthResponse moderator = authService.login(new LoginRequest(moderatorEmail, "moderator-pass-123"));
+        mockMvc.perform(get("/api/admin/listings")
+                        .header("Authorization", "Bearer " + moderator.accessToken()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/admin/listings/{id}", listing.id())
+                        .header("Authorization", "Bearer " + moderator.accessToken()))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/listings")
+                        .header("Authorization", "Bearer " + admin.accessToken())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
     }
 }

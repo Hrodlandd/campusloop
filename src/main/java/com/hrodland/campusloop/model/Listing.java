@@ -59,6 +59,8 @@ public class Listing {
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
+    private Instant deletedAt;
+
     @Version
     private long version;
 
@@ -84,6 +86,12 @@ public class Listing {
 
     public void setStatus(ListingStatus status) {
         this.status = status;
+    }
+
+    public void archive() {
+        if (deletedAt == null) {
+            deletedAt = Instant.now();
+        }
     }
 
     @PrePersist
@@ -133,5 +141,9 @@ public class Listing {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public Instant getDeletedAt() {
+        return deletedAt;
     }
 }

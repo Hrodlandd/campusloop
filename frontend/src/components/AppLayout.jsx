@@ -1,28 +1,40 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  ChevronDown, Compass, LayoutDashboard, Menu, Plus, Search, ShieldCheck, X,
+  ChevronDown, Compass, LayoutDashboard, Menu, Plus, Search, ShieldCheck, UserRound, X,
 } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
+import { resolveMediaUrl } from "../api";
 import Logo from "./Logo";
 
 const navigation = [
   { label: "Explore", to: "/", icon: Compass, end: true },
-  { label: "Categories", to: "/?category=BOOKS", icon: Search },
+  { label: "Categories", to: "/categories", icon: Search, end: true },
   { label: "Create listing", to: "/create", icon: Plus, auth: true },
   { label: "My dashboard", to: "/dashboard", icon: LayoutDashboard, auth: true },
-  { label: "Moderation", to: "/moderation", icon: ShieldCheck, roles: ["ADMIN", "MODERATOR"] },
+  { label: "Admin dashboard", to: "/admin", icon: ShieldCheck, roles: ["ADMIN"] },
 ];
 
 export default function AppLayout() {
   const { user, signOut } = useAuth();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+  const profileMenu = useRef(null);
+
+  useEffect(() => {
+    function dismiss(event) {
+      if (!profileMenu.current?.contains(event.target)) setProfileOpen(false);
+    }
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, []);
 
   function handleSignOut() {
     signOut();
-    navigate("/");
+    setProfileOpen(false);
+    navigate("/", { replace: true });
   }
 
   return (
@@ -35,15 +47,22 @@ export default function AppLayout() {
         <nav className="top-links" aria-label="Main links">
           <a href="#how-it-works">How it works</a>
           {user ? (
-            <button type="button" className="user-menu" onClick={handleSignOut}>
-              <span className="avatar avatar-small">{user.fullName?.charAt(0) ?? "C"}</span>
-              <span>{user.fullName?.split(" ")[0] ?? "Account"}</span>
-              <ChevronDown size={15} />
-            </button>
+            <div className="profile-menu-wrap" ref={profileMenu}>
+              <button type="button" className="user-menu" aria-expanded={profileOpen} aria-haspopup="menu" onClick={() => setProfileOpen((open) => !open)}>
+                {user.profileImageUrl ? <img className="avatar avatar-small" src={resolveMediaUrl(user.profileImageUrl)} alt="" /> : <span className="avatar avatar-small">{user.fullName?.charAt(0) ?? "C"}</span>}
+                <span>{user.fullName?.split(" ")[0] ?? "Account"}</span>
+                <ChevronDown size={15} />
+              </button>
+              {profileOpen && <div className="profile-dropdown" role="menu">
+                <Link role="menuitem" to={user.role === "ADMIN" ? "/admin" : "/profile"} onClick={() => setProfileOpen(false)}><UserRound size={16} /> View profile</Link>
+                {user.role !== "ADMIN" && <Link role="menuitem" to="/profile" onClick={() => setProfileOpen(false)}>Edit profile</Link>}
+                <button role="menuitem" type="button" onClick={handleSignOut}>Log out</button>
+              </div>}
+            </div>
           ) : <Link to="/login" state={{ from: location }}>Log in</Link>}
-          <Link className="button button-primary button-small" to={user ? "/create" : "/login"}>
+          {user?.role !== "ADMIN" && <Link className="button button-primary button-small" to={user ? "/create" : "/login"}>
             <Plus size={16} /> Post an item
-          </Link>
+          </Link>}
         </nav>
       </header>
 
@@ -56,7 +75,7 @@ export default function AppLayout() {
           <div className="sidebar-main">
             <p className="eyebrow sidebar-label">MENU</p>
             <nav className="side-nav" aria-label="Sidebar navigation">
-              {navigation.filter((item) => (!item.auth || user) && (!item.roles || item.roles.includes(user?.role))).map(({ label, to, icon: Icon, end }) => (
+              {navigation.filter((item) => (!item.auth || (user && user.role !== "ADMIN")) && (!item.roles || item.roles.includes(user?.role))).map(({ label, to, icon: Icon, end }) => (
                 <NavLink
                   key={label}
                   to={to}
@@ -72,7 +91,7 @@ export default function AppLayout() {
             <div className="campus-block">
               <p className="eyebrow">YOUR CAMPUS</p>
               <button type="button" className="campus-select">
-                <span className="campus-dot" /> MUIT - Almaty <ChevronDown size={15} />
+                <span className="campus-dot" /> IITU - Almaty <ChevronDown size={15} />
               </button>
             </div>
           </div>
@@ -84,8 +103,7 @@ export default function AppLayout() {
               <p>Share what you no longer need with your campus.</p>
               <Link to={user ? "/create" : "/register"} onClick={() => setDrawerOpen(false)}>Learn how it works <span>→</span></Link>
             </div>
-            {user && <button className="side-signout" type="button" onClick={handleSignOut}>Sign out</button>}
-            <p className="sidebar-footnote">Made for students, with care. <span>© 2025 CampusLoop</span></p>
+            <p className="sidebar-footnote"><span>© 2025 CampusLoop</span></p>
           </div>
         </aside>
         {drawerOpen && <button className="drawer-scrim" aria-label="Close navigation" onClick={() => setDrawerOpen(false)} />}

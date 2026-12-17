@@ -9,6 +9,7 @@ import com.hrodland.campusloop.model.ExchangeRequest;
 import com.hrodland.campusloop.model.ExchangeRequestStatus;
 import com.hrodland.campusloop.model.Listing;
 import com.hrodland.campusloop.model.ListingStatus;
+import com.hrodland.campusloop.model.UserRole;
 import com.hrodland.campusloop.repository.ExchangeRequestRepository;
 import com.hrodland.campusloop.repository.ListingRepository;
 import com.hrodland.campusloop.repository.UserRepository;
@@ -33,8 +34,12 @@ public class RequestService {
     @Transactional
     public ExchangeRequestResponse create(String email, Long listingId, RequestCreateRequest request) {
         AppUser requester = findUser(email);
+        requireNotAdmin(requester, "Admins cannot create exchange requests");
         Listing listing = listings.findByIdForUpdate(listingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
+        if (listing.getDeletedAt() != null) {
+            throw new ResourceNotFoundException("Listing not found");
+        }
         if (listing.getOwner().getId().equals(requester.getId())) {
             throw new BusinessException(HttpStatus.CONFLICT, "You cannot request your own listing");
         }
@@ -52,10 +57,12 @@ public class RequestService {
     @Transactional
     public ExchangeRequestResponse accept(String email, Long requestId) {
         AppUser owner = findUser(email);
+        requireNotAdmin(owner, "Admins cannot accept exchange requests");
         ExchangeRequest request = findOwnedRequest(requestId, owner.getId());
         Listing listing = listings.findByIdForUpdate(request.getListing().getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
         if (request.getStatus() != ExchangeRequestStatus.PENDING
+                || listing.getDeletedAt() != null
                 || listing.getStatus() != ListingStatus.AVAILABLE) {
             throw new BusinessException(HttpStatus.CONFLICT, "This request can no longer be accepted");
         }
@@ -70,6 +77,7 @@ public class RequestService {
     @Transactional
     public ExchangeRequestResponse decline(String email, Long requestId) {
         AppUser owner = findUser(email);
+        requireNotAdmin(owner, "Admins cannot decline exchange requests");
         ExchangeRequest request = findOwnedRequest(requestId, owner.getId());
         if (request.getStatus() != ExchangeRequestStatus.PENDING) {
             throw new BusinessException(HttpStatus.CONFLICT, "Only pending requests can be declined");
@@ -81,10 +89,14 @@ public class RequestService {
     @Transactional
     public void completeListing(String email, Long listingId) {
         AppUser owner = findUser(email);
+        requireNotAdmin(owner, "Admins cannot complete marketplace listings");
         Listing listing = listings.findByIdForUpdate(listingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
         if (!listing.getOwner().getId().equals(owner.getId())) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "You do not own this listing");
+        }
+        if (listing.getDeletedAt() != null) {
+            throw new ResourceNotFoundException("Listing not found");
         }
         if (listing.getStatus() != ListingStatus.RESERVED) {
             throw new BusinessException(HttpStatus.CONFLICT, "Only reserved listings can be completed");
@@ -113,6 +125,12 @@ public class RequestService {
 
     private AppUser findUser(String email) {
         return users.findByEmail(email).orElseThrow(() -> new ResourceNotFoundException("User not found"));
+    }
+
+    private void requireNotAdmin(AppUser user, String message) {
+        if (user.getRole() == UserRole.ADMIN) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, message);
+        }
     }
 
     private ExchangeRequestResponse toResponse(ExchangeRequest request) {

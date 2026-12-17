@@ -44,7 +44,7 @@ public class ListingController {
             @RequestParam(required = false) ListingCategory category,
             @RequestParam(required = false) ItemCondition condition,
             @RequestParam(required = false) TransactionType transactionType,
-            @RequestParam(required = false, defaultValue = "AVAILABLE") ListingStatus status,
+            @RequestParam(required = false) ListingStatus status,
             @PageableDefault(size = 12, sort = "createdAt") Pageable pageable) {
         return listingService.search(keyword, category, condition, transactionType, status, pageable);
     }

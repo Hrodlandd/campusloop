@@ -2,18 +2,19 @@ package com.hrodland.campusloop.service;
 
 import com.hrodland.campusloop.dto.ListingResponse;
 import com.hrodland.campusloop.dto.ListingUpsertRequest;
-import com.hrodland.campusloop.model.ChatMessage;
+import com.hrodland.campusloop.dto.ModerationHistoryResponse;
 import com.hrodland.campusloop.exception.BusinessException;
 import com.hrodland.campusloop.exception.ResourceNotFoundException;
 import com.hrodland.campusloop.model.AppUser;
 import com.hrodland.campusloop.model.ItemCondition;
 import com.hrodland.campusloop.model.Listing;
 import com.hrodland.campusloop.model.ListingCategory;
+import com.hrodland.campusloop.model.ListingModerationHistory;
 import com.hrodland.campusloop.model.ListingStatus;
 import com.hrodland.campusloop.model.TransactionType;
-import com.hrodland.campusloop.repository.ExchangeRequestRepository;
-import com.hrodland.campusloop.repository.ChatMessageRepository;
+import com.hrodland.campusloop.model.UserRole;
 import com.hrodland.campusloop.repository.ListingRepository;
+import com.hrodland.campusloop.repository.ListingModerationHistoryRepository;
 import com.hrodland.campusloop.repository.UserRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -23,21 +24,20 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Service
 public class ListingService {
     private final ListingRepository listings;
     private final UserRepository users;
-    private final ExchangeRequestRepository requests;
-    private final ChatMessageRepository messages;
+    private final ListingModerationHistoryRepository moderationHistory;
     private final ListingImageStorage imageStorage;
 
-    public ListingService(ListingRepository listings, UserRepository users, ExchangeRequestRepository requests,
-                          ChatMessageRepository messages, ListingImageStorage imageStorage) {
+    public ListingService(ListingRepository listings, UserRepository users,
+                          ListingModerationHistoryRepository moderationHistory, ListingImageStorage imageStorage) {
         this.listings = listings;
         this.users = users;
-        this.requests = requests;
-        this.messages = messages;
+        this.moderationHistory = moderationHistory;
         this.imageStorage = imageStorage;
     }
 
@@ -54,7 +54,7 @@ public class ListingService {
 
     @Transactional(readOnly = true)
     public ListingResponse get(Long id) {
-        return toResponse(findListing(id));
+        return toResponse(findActiveListing(id));
     }
 
     @Transactional
@@ -65,6 +65,7 @@ public class ListingService {
     @Transactional
     public ListingResponse create(String email, ListingUpsertRequest request, MultipartFile image) {
         AppUser owner = findUser(email);
+        requireNotAdmin(owner, "Admins cannot create listings");
         validatePrice(request);
         boolean uploadedImage = image != null && !image.isEmpty();
         String imageUrl = !uploadedImage
@@ -87,7 +88,8 @@ public class ListingService {
     @Transactional
     public ListingResponse update(String email, Long id, ListingUpsertRequest request, MultipartFile image) {
         AppUser owner = findUser(email);
-        Listing listing = findListing(id);
+        requireNotAdmin(owner, "Admins cannot edit marketplace listings");
+        Listing listing = findActiveListing(id);
         requireOwner(listing, owner);
         if (listing.getStatus() != ListingStatus.AVAILABLE) {
             throw new BusinessException(HttpStatus.CONFLICT, "Only available listings can be edited");
@@ -113,9 +115,10 @@ public class ListingService {
     @Transactional
     public void delete(String email, Long id) {
         AppUser owner = findUser(email);
-        Listing listing = findListing(id);
+        requireNotAdmin(owner, "Admins cannot delete listings through owner actions");
+        Listing listing = findActiveListing(id);
         requireOwner(listing, owner);
-        removeListing(listing);
+        listing.archive();
     }
 
     @Transactional(readOnly = true)
@@ -123,15 +126,44 @@ public class ListingService {
         return listings.findAll(pageable).map(this::toResponse);
     }
 
+    @Transactional(readOnly = true)
+    public ListingResponse getForModeration(Long id) {
+        return toResponse(findListing(id));
+    }
+
     @Transactional
-    public void moderateDelete(Long id) {
-        removeListing(findListing(id));
+    public void moderateDelete(String adminEmail, Long id, String reason) {
+        AppUser admin = findUser(adminEmail);
+        if (admin.getRole() != UserRole.ADMIN) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "Only admins can moderate listings");
+        }
+        Listing listing = listings.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
+        if (listing.getDeletedAt() != null) {
+            throw new BusinessException(HttpStatus.CONFLICT, "This listing is already archived");
+        }
+        String normalizedReason = reason == null ? null : reason.trim();
+        if (normalizedReason == null || normalizedReason.isBlank() || normalizedReason.length() > 1000) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST,
+                    "A moderation reason of 1 to 1000 characters is required");
+        }
+        listing.archive();
+        moderationHistory.save(new ListingModerationHistory(listing.getId(), admin.getId(), normalizedReason, "ARCHIVE"));
     }
 
     @Transactional(readOnly = true)
-    public java.util.List<ListingResponse> getOwnedListings(String email) {
+    public List<ModerationHistoryResponse> getModerationHistory(Long listingId) {
+        return moderationHistory.findByListingIdOrderByCreatedAtDesc(listingId).stream()
+                .map(entry -> new ModerationHistoryResponse(entry.getId(), entry.getListingId(), entry.getAdminId(),
+                        entry.getReason(), entry.getAction(), entry.getCreatedAt()))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ListingResponse> getOwnedListings(String email) {
         AppUser owner = findUser(email);
-        return listings.findByOwnerIdOrderByCreatedAtDesc(owner.getId()).stream().map(this::toResponse).toList();
+        return listings.findByOwnerIdAndDeletedAtIsNullOrderByCreatedAtDesc(owner.getId()).stream()
+                .map(this::toResponse).toList();
     }
 
     private void validatePrice(ListingUpsertRequest request) {
@@ -152,6 +184,14 @@ public class ListingService {
         return listings.findById(id).orElseThrow(() -> new ResourceNotFoundException("Listing not found"));
     }
 
+    private Listing findActiveListing(Long id) {
+        Listing listing = findListing(id);
+        if (listing.getDeletedAt() != null) {
+            throw new ResourceNotFoundException("Listing not found");
+        }
+        return listing;
+    }
+
     private AppUser findUser(String email) {
         return users.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
@@ -163,18 +203,16 @@ public class ListingService {
         }
     }
 
-    private void removeListing(Listing listing) {
-        String imageUrl = listing.getImageUrl();
-        messages.deleteByRequestListingId(listing.getId());
-        requests.deleteByListingId(listing.getId());
-        listings.delete(listing);
-        imageStorage.cleanupAfterCompletion(imageUrl);
+    private void requireNotAdmin(AppUser user, String message) {
+        if (user.getRole() == UserRole.ADMIN) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, message);
+        }
     }
 
     private ListingResponse toResponse(Listing listing) {
         return new ListingResponse(listing.getId(), listing.getTitle(), listing.getDescription(),
                 listing.getCategory(), listing.getCondition(), listing.getTransactionType(), listing.getPrice(),
                 listing.getImageUrl(), listing.getStatus(), listing.getOwner().getId(),
-                listing.getOwner().getFullName(), listing.getCreatedAt());
+                listing.getOwner().getFullName(), listing.getCreatedAt(), listing.getDeletedAt());
     }
 }

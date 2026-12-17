@@ -41,4 +41,18 @@ class ListingImageStorageTests {
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("valid PNG or JPEG");
     }
+
+    @Test
+    void profileImagesAreStoredOutsideThePublicListingImageDirectory() throws IOException {
+        ListingImageStorage storage = new ListingImageStorage(tempDirectory.resolve("listings").toString(),
+                tempDirectory.resolve("profiles").toString());
+        ByteArrayOutputStream imageBytes = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", imageBytes);
+
+        String filename = storage.storeProfileImage(new MockMultipartFile(
+                "image", "avatar.png", "image/png", imageBytes.toByteArray()));
+
+        assertThat(storage.getProfileImage(filename)).exists();
+        assertThat(storage.getProfileImage(filename)).isNotEqualTo(storage.getLocation().resolve(filename));
+    }
 }

@@ -31,6 +31,8 @@ Send the returned token on protected routes as `Authorization: Bearer <accessTok
 | Method | Path | Purpose |
 |---|---|---|
 | GET, PATCH | `/api/users/me` | Read or update the signed-in profile |
+| POST, DELETE | `/api/users/me/profile-image` | Upload or remove the signed-in user's profile picture |
+| GET | `/api/users/{id}/profile-image` | Read a profile picture through the controlled image endpoint |
 | GET, POST | `/api/listings` | Browse listings or create a listing |
 | GET, PUT, DELETE | `/api/listings/{id}` | View, edit, or delete a listing |
 | GET | `/api/listings/mine` | List the signed-in user's listings |
@@ -42,12 +44,17 @@ Send the returned token on protected routes as `Authorization: Bearer <accessTok
 | POST | `/api/listings/{id}/complete` | Mark a reserved listing completed |
 | GET | `/api/requests/{id}/chat` | Read chat after the request is accepted |
 | POST | `/api/requests/{id}/messages` | Send a message in an accepted request chat |
-| GET | `/api/admin/listings` | (Admin/moderator) Browse listings for moderation |
-| DELETE | `/api/admin/listings/{id}` | (Admin/moderator) Remove a listing and its requests |
+| GET | `/api/admin/overview` | (Admin) View user and published-listing totals |
+| GET | `/api/admin/listings` | (Admin) Browse all listings, including archived ones |
+| GET | `/api/admin/listings/{id}` | (Admin) Inspect a listing |
+| DELETE | `/api/admin/listings/{id}` | (Admin) Archive a listing with a required reason |
+| GET | `/api/admin/listings/{id}/history` | (Admin) Read moderation history |
 
 Listing search accepts `keyword`, `category`, `condition`, `transactionType`, `status`, `page`, `size`, and `sort` query parameters. Enum values are the uppercase names defined in the API responses. Sale listings require a positive price; free and exchange listings do not accept a price. Create and update listing forms accept an optional PNG or JPEG photo up to 5 MB; uploaded images are served from `/uploads/` and saved in the `uploads` directory by default. Set `UPLOAD_DIR` to a persistent directory when deploying the backend. Existing external image URLs continue to work.
 
-The API is stateless and expects bearer tokens in the Authorization header. Browser clients should not store tokens in JavaScript-accessible storage; decide on secure cookie transport together with the frontend and enable CSRF protection if authentication is moved to cookies.
+The React app has a separate Categories page; category counts and category listings use the backend's category-filtered, paginated listing search rather than filtering all listings in the browser.
+
+The API is stateless and expects bearer tokens in the Authorization header. The React app keeps tokens in memory and clears them on logout. If authentication is later moved to cookies, enable CSRF protection.
 
 Chats are tied to an accepted exchange request. Only its requester and listing owner can read or send messages; messages are limited to 2,000 characters.
 
@@ -64,7 +71,9 @@ MODERATOR_PASSWORD=<private password>
 MODERATOR_FULL_NAME=CampusLoop Moderator
 ```
 
-Set either the admin or moderator pair, or both. The matching account is created only if that email does not exist; an existing account with the same role is left unchanged, while an email already assigned to a different role stops startup rather than silently elevating privileges. Never put real passwords in source control. The `ADMIN` and `MODERATOR` roles can review and remove listings through the moderation API.
+Set either the admin or moderator pair, or both. Student and moderator accounts use an `@iitu.edu.kz` email; the admin bootstrap account is the only exception. The matching account is created only if that email does not exist; an existing account with the same role is left unchanged, while an email already assigned to a different role stops startup rather than silently elevating privileges. Never put real passwords in source control. Admin moderation actions are restricted to the `ADMIN` role.
+
+Students can update a short profile bio and upload a PNG/JPEG profile picture (maximum 5 MB). Profile image files are stored outside static resource directories under `PROFILE_IMAGE_DIR` (default `profile-uploads`) and are served through an application endpoint. Profile names and university email addresses cannot be changed through profile updates.
 
 ## Run the React frontend
 

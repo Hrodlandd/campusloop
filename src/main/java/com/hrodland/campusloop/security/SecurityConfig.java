@@ -46,10 +46,15 @@ public class SecurityConfig {
                 .httpBasic(basic -> basic.disable())
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/api/auth/**").permitAll()
-                        .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "MODERATOR")
+                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/listings", "/api/listings/**",
+                                "/api/listings/*/requests",
+                                "/api/requests/*/accept", "/api/requests/*/decline")
+                        .hasAnyRole("USER", "MODERATOR")
+                        .requestMatchers(HttpMethod.GET, "/api/users/*/profile-image").permitAll()
                         .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
                         .requestMatchers("/api/listings/mine").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/listings", "/api/listings/*").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/listings", "/api/listings/**").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer.jwt(jwt ->
                         jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))

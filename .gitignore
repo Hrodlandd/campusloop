@@ -33,6 +33,7 @@ build/
 frontend/node_modules/
 frontend/dist/
 uploads/
+profile-uploads/
 
 # Local environment variables and secrets
 .env

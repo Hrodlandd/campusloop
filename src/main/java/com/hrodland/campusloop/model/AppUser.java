@@ -28,6 +28,12 @@ public class AppUser {
     @Column(nullable = false, length = 100)
     private String passwordHash;
 
+    @Column(length = 500)
+    private String bio;
+
+    @Column(length = 64)
+    private String profileImageFilename;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16, columnDefinition = "varchar(16) default 'USER' not null")
     private UserRole role = UserRole.USER;
@@ -62,8 +68,20 @@ public class AppUser {
         return fullName;
     }
 
-    public void setFullName(String fullName) {
-        this.fullName = fullName;
+    public String getBio() {
+        return bio;
+    }
+
+    public void setBio(String bio) {
+        this.bio = bio;
+    }
+
+    public String getProfileImageFilename() {
+        return profileImageFilename;
+    }
+
+    public void setProfileImageFilename(String profileImageFilename) {
+        this.profileImageFilename = profileImageFilename;
     }
 
     public String getEmail() {

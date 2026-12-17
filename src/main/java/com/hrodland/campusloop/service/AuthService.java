@@ -36,6 +36,9 @@ public class AuthService {
     @Transactional
     public AuthResponse register(RegisterRequest request) {
         String email = normalizeEmail(request.email());
+        if (!email.matches("^[^@\\s]+@iitu\\.edu\\.kz$")) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "Use your @iitu.edu.kz university email");
+        }
         if (users.existsByEmail(email)) {
             throw new BusinessException(HttpStatus.CONFLICT, "An account with this email already exists");
         }
@@ -68,7 +71,13 @@ public class AuthService {
         JwtService.IssuedToken token = jwtService.issue(user.getEmail(), user.getRole().name());
         return new AuthResponse(token.value(), "Bearer", token.expiresAt(),
                 new ProfileResponse(user.getId(), user.getFullName(), user.getEmail(), user.getRole(),
-                        user.getCreatedAt()));
+                        user.getCreatedAt(), user.getBio(), profileImageUrl(user)));
+    }
+
+    private String profileImageUrl(AppUser user) {
+        return user.getProfileImageFilename() == null
+                ? null
+                : "/api/users/" + user.getId() + "/profile-image";
     }
 
     private String normalizeEmail(String email) {

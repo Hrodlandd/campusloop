@@ -58,6 +58,9 @@ public class BootstrapAccounts implements ApplicationRunner {
         }
 
         String email = configuredEmail.trim().toLowerCase(Locale.ROOT);
+        if (role != UserRole.ADMIN && !email.matches("^[^@\\s]+@iitu\\.edu\\.kz$")) {
+            throw new IllegalStateException(role + " bootstrap requires an @iitu.edu.kz email");
+        }
         AppUser existing = users.findByEmail(email).orElse(null);
         if (existing != null) {
             if (existing.getRole() != role) {

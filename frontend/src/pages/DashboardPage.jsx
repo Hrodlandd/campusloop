@@ -7,16 +7,13 @@ import { ErrorMessage, Loading, SuccessMessage } from "../components/Feedback";
 import ListingCard from "../components/ListingCard";
 
 export default function DashboardPage() {
-  const { user, token, updateProfile } = useAuth();
+  const { user, token } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [listings, setListings] = useState([]);
   const [sent, setSent] = useState([]);
   const [received, setReceived] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busyRequest, setBusyRequest] = useState(null);
-  const [editingProfile, setEditingProfile] = useState(false);
-  const [profileName, setProfileName] = useState(user?.fullName ?? "");
-  const [profileBusy, setProfileBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const activeTab = searchParams.get("tab") ?? "listings";
@@ -63,28 +60,12 @@ export default function DashboardPage() {
     setError("");
     try {
       await apiRequest(`/api/listings/${id}/complete`, { method: "POST", token });
-      setNotice("Item marked as completed. Thanks for passing it on!");
+      setNotice("Item marked as completed.");
       await load();
     } catch (cause) {
       setError(cause.message);
     } finally {
       setBusyRequest(null);
-    }
-  }
-
-  async function saveProfile(event) {
-    event.preventDefault();
-    setProfileBusy(true);
-    setError("");
-    setNotice("");
-    try {
-      await updateProfile({ fullName: profileName });
-      setNotice("Your profile has been updated.");
-      setEditingProfile(false);
-    } catch (cause) {
-      setError(cause.message);
-    } finally {
-      setProfileBusy(false);
     }
   }
 
@@ -109,8 +90,7 @@ export default function DashboardPage() {
 
   return (
     <div className="page-wrap dashboard-page">
-      <div className="dashboard-welcome"><div><p className="eyebrow">YOUR LITTLE CORNER OF CAMPUS</p><h1>Hey, {user?.fullName?.split(" ")[0] ?? "there"} <span>✳</span></h1><p>Here’s what’s happening with your good things.</p></div><div className="dashboard-welcome-actions"><button className="button button-secondary" type="button" onClick={() => { setProfileName(user?.fullName ?? ""); setEditingProfile((value) => !value); }}><UserRound size={15} /> Edit profile</button><Link className="button button-primary" to="/create"><Plus size={17} /> Post an item</Link></div></div>
-      {editingProfile && <form className="profile-edit-form" onSubmit={saveProfile}><div className="form-field"><label htmlFor="profile-name">Your name</label><input id="profile-name" value={profileName} onChange={(event) => setProfileName(event.target.value)} maxLength={100} required /></div><button className="button button-primary" type="submit" disabled={profileBusy}>{profileBusy ? "Saving..." : "Save profile"}</button></form>}
+      <div className="dashboard-welcome"><div><p className="eyebrow">DASHBOARD</p><h1>Hi, {user?.fullName?.split(" ")[0] ?? "there"}</h1></div><div className="dashboard-welcome-actions"><Link className="button button-secondary" to="/profile"><UserRound size={15} /> View profile</Link><Link className="button button-primary" to="/create"><Plus size={17} /> Post an item</Link></div></div>
       <div className="dashboard-stats"><div><span className="stat-icon stat-violet"><Package size={18} /></span><span><strong>{listings.length}</strong><small>Your listings</small></span></div><div><span className="stat-icon stat-green"><Clock3 size={18} /></span><span><strong>{pendingCount}</strong><small>Requests to review</small></span></div><div><span className="stat-icon stat-yellow"><Sparkles size={18} /></span><span><strong>{sent.length}</strong><small>Items you’ve requested</small></span></div></div>
       <ErrorMessage>{error}</ErrorMessage><SuccessMessage>{notice}</SuccessMessage>
       <div className="dashboard-tabs" role="tablist" aria-label="Dashboard sections">
@@ -123,7 +103,7 @@ export default function DashboardPage() {
       ) : (
         sent.length ? <div className="request-list">{sent.map((request) => <RequestRow key={request.id} request={request} />)}</div> : <EmptyDashboard title="No requests sent" text="Find something useful and let its owner know you’re interested." action="Explore listings" to="/" />
       )}
-      <div className="dashboard-footnote">Good things going around make a good campus. <span>✳</span></div>
+      <div className="dashboard-footnote">CampusLoop</div>
     </div>
   );
 }
@@ -132,7 +112,7 @@ function RequestRow({ request, incoming, onDecide, busy }) {
   return (
     <article className="request-row">
       <div className="request-item-art">{request.listingTitle?.toLowerCase().includes("book") ? "📚" : "✳"}</div>
-      <div className="request-row-main"><Link to={`/listings/${request.listingId}`} className="request-listing-title">{request.listingTitle}</Link><p>{incoming ? <><strong>{request.requesterName}</strong> is interested</> : "You sent a request"}{request.message && <span>“{request.message}”</span>}</p></div>
+      <div className="request-row-main"><Link to={`/listings/${request.listingId}`} className="request-listing-title">{request.listingTitle}</Link><p>{incoming ? <><strong>{request.requesterName}</strong> is interested</> : "You sent a request"}{request.message && <span>{request.message}</span>}</p></div>
       <span className={`request-status request-${request.status.toLowerCase()}`}><span />{request.status.toLowerCase()}</span>
       {incoming && request.status === "PENDING" && <div className="request-actions"><button className="mini-action action-accept" disabled={busy} onClick={() => onDecide(request.id, "accept")} type="button"><Check size={15} /> Accept</button><button className="mini-action action-decline" disabled={busy} onClick={() => onDecide(request.id, "decline")} type="button"><X size={15} /> Decline</button></div>}
       {request.status === "ACCEPTED" && <Link to={`/chat/${request.id}`} className="request-chat"><MessageCircle size={15} /> Open chat</Link>}

@@ -32,6 +32,10 @@ export function AuthProvider({ children }) {
     return updated;
   }
 
+  function syncProfile(updated) {
+    setSession((current) => current ? { ...current, user: updated } : current);
+  }
+
   function signOut() {
     setSession(null);
     setAuthError("");
@@ -46,6 +50,7 @@ export function AuthProvider({ children }) {
       register: (values) => authenticate("register", values),
       login: (values) => authenticate("login", values),
       updateProfile,
+      syncProfile,
       signOut,
       clearAuthError: () => setAuthError(""),
     }),
