@@ -27,7 +27,7 @@ Public routes:
 | GET | `/api/listings` | Search and filter available listings |
 | GET | `/api/listings/{id}` | View listing details |
 
-Send the returned token on protected routes as `Authorization: Bearer <accessToken>`. Public registrations receive the `USER` role. Staff roles are `MODERATOR` and `ADMIN`; their authorities are included in issued access tokens.
+Send the returned token on protected routes as `Authorization: Bearer <accessToken>`. Public registrations receive the `USER` role. Administrators receive the `ADMIN` role and can access administrative endpoints.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -85,7 +85,7 @@ Students can update a short profile bio and upload a PNG/JPEG profile picture (m
 
 ### Database migrations
 
-The production schema is managed by Flyway. Existing non-empty databases are baselined at version 1 and then receive the repair migration; new databases run the complete initial schema and repair migration. **Back up the production database before the first deployment with Flyway enabled.** For example, use `pg_dump --format=custom --file=campusloop-before-flyway.dump --dbname=campusloop --host=localhost --username=postgres` with PostgreSQL client tools configured for your environment; pg_dump prompts for the database password when needed. The Hibernate schema mode is `validate`, not `update`.
+The production schema is managed by Flyway. Existing non-empty databases are baselined at version 1 and then receive subsequent migrations; new databases run all migrations in order. Existing moderator accounts are converted to regular user accounts. **Back up the production database before the first deployment with Flyway enabled.** For example, use `pg_dump --format=custom --file=campusloop-before-flyway.dump --dbname=campusloop --host=localhost --username=postgres` with PostgreSQL client tools configured for your environment; pg_dump prompts for the database password when needed. The Hibernate schema mode is `validate`, not `update`.
 
 ### Storage directories
 

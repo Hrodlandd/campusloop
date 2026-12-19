@@ -97,7 +97,7 @@ export default function AppLayout() {
               <p>Share what you no longer need with your campus.</p>
               <Link to={user ? "/create" : "/register"} onClick={() => setDrawerOpen(false)}>Share an item <span>→</span></Link>
             </div>
-            <p className="sidebar-footnote"><span>© 2025 CampusLoop</span></p>
+            <p className="sidebar-footnote"><span>© 2026 CampusLoop</span></p>
           </div>
         </aside>
         {drawerOpen && <button className="drawer-scrim" aria-label="Close navigation" onClick={() => setDrawerOpen(false)} />}

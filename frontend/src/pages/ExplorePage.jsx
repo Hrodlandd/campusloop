@@ -83,7 +83,7 @@ export default function ExplorePage() {
         ) : null}
       </section>
 
-      <footer className="page-footer"><span>© 2025 CampusLoop</span><span>IITU · Almaty</span><a href="#top" onClick={(event) => { event.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Back to top ↑</a></footer>
+      <footer className="page-footer"><span>© 2026 CampusLoop</span><span>IITU · Almaty</span><a href="#top" onClick={(event) => { event.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Back to top ↑</a></footer>
     </div>
   );
 }
